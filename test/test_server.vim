@@ -861,6 +861,26 @@ def g:Test_formatting()
     edits->mapnew((_, e) => [e.range.start.line, e.newText]))
 enddef
 
+# A "{" at the end of a comment, as in a fold marker, adds no indent to the
+# next line.
+def g:Test_formatting_fold_marker()
+  helper.StartServer()
+  helper.Initialize()
+  helper.OpenDoc([
+    'vim9script',
+    'class C # {{{',
+    "\t\t\tdef F() # {{{",
+    "\t\t\t\t\t\tenddef # }}}",
+    "\t\t\tendclass # }}}",
+  ])
+  var edits = helper.Request('textDocument/formatting',
+    {textDocument: {uri: helper.URI},
+      options: {tabSize: 2, insertSpaces: true}}).result
+  assert_equal([[2, '  def F() # {{{'], [3, '  enddef # }}}'],
+    [4, 'endclass # }}}']],
+    edits->mapnew((_, e) => [e.range.start.line, e.newText]))
+enddef
+
 # The newline at the end of a document is the empty line after the last one.
 def g:Test_formatting_final_newlines()
   helper.StartServer()
