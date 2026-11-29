@@ -135,6 +135,41 @@ def g:Test_wrap_commands_and_blocks()
   assert_equal(Indented(expected), Wrapped(lines))
 enddef
 
+# A capitalized word on a line of its own in a call or a list is no command.
+def g:Test_wrap_capitalized_argument()
+  var lines =<< trim END
+    vim9script
+    Call(
+      Arg
+    )
+    Obj.Call(First,
+      # comment
+
+      Last
+    )
+    var list = [
+      Item
+    ]
+    Cmd
+  END
+  var expected =<< trim END
+
+    Call(
+      Arg
+    )
+    Obj.Call(First,
+      # comment
+
+      Last
+    )
+    list = [
+      Item
+    ]
+
+  END
+  assert_equal(Indented(expected), Wrapped(lines))
+enddef
+
 # A legacy function and a command keep their lines out of and in the body.
 def g:Test_wrap_legacy_function()
   var lines =<< trim END

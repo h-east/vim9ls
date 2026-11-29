@@ -76,8 +76,15 @@ export def Lines(parsed: dict<any>, lines: list<string>): list<string>
   endfor
   var started = false
   var command = false
+  # A line after one that ends in "(", "[" or "," goes on with the
+  # expression: a capitalized word there is no command.
+  var in_expr = false
   for lnum in range(len(out))
     var line = out[lnum]
+    var continued = in_expr
+    if line !~ '^\s*\%(#.*\)\=$'
+      in_expr = line =~ '[[(,]\s*$'
+    endif
     if !started
       # Up to "vim9script": comments in the legacy style at most.
       out[lnum] = ''
@@ -91,7 +98,7 @@ export def Lines(parsed: dict<any>, lines: list<string>): list<string>
         || line =~ '^\s*\%(defc\%[ompile]\|disa\%[ssemble]\)\>'
         || line =~ '^\s*\%(scripte\%[ncoding]\|scriptv\%[ersion]\)\>'
       out[lnum] = ''
-    elseif !heredoc->has_key(lnum) && UserCommand(line)
+    elseif !heredoc->has_key(lnum) && !continued && UserCommand(line)
       out[lnum] = ''
       command = true
       continue
