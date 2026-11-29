@@ -558,4 +558,20 @@ def g:Test_parse_augroup_in_command_block()
   assert_equal(19, parsed.symbols[1].end_line)
 enddef
 
+# ":augroup {name}" with a group open selects the other group.
+def g:Test_parse_augroup_without_end()
+  var lines =<< trim END
+    augroup First
+      autocmd!
+    augroup Second
+      autocmd!
+    augroup END
+  END
+  var parsed = parse.Parse(lines)
+  assert_equal([], parsed.diags)
+  assert_equal(['First', 'Second'], Names(parsed.symbols))
+  assert_equal(2, parsed.symbols[0].end_line)
+  assert_equal(4, parsed.symbols[1].end_line)
+enddef
+
 # vim: ts=2 sw=0 et
