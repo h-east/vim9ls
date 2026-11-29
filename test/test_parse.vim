@@ -525,4 +525,37 @@ def g:Test_parse_bar_in_syntax_pattern()
   assert_equal([{line: 0, end_line: 3}], parsed.blocks)
 enddef
 
+# An ":augroup" in the "{" block of ":autocmd" or ":command" does not end
+# the group around the block.
+def g:Test_parse_augroup_in_command_block()
+  var lines =<< trim END
+    vim9script
+    augroup Outer
+      autocmd!
+      autocmd SourcePre */ftdetect/*.vim {
+        if true
+          echo {
+            a: 1,
+          }
+        endif
+        augroup filetypedetect
+      }
+      command! Select {
+        augroup Other
+      }
+    augroup END
+    augroup Next
+      autocmd BufEnter * {
+        augroup END
+      }
+    augroup END
+  END
+  var parsed = parse.Parse(lines)
+  assert_equal([], parsed.diags)
+  assert_equal(['Outer', 'Next'], Names(parsed.symbols))
+  assert_equal(['Select'], Names(parsed.symbols[0].children))
+  assert_equal(14, parsed.symbols[0].end_line)
+  assert_equal(19, parsed.symbols[1].end_line)
+enddef
+
 # vim: ts=2 sw=0 et
