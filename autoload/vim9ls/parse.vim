@@ -194,7 +194,8 @@ enddef
 def NewState(): dict<any>
   return {vim9: false, stack: [], top: [], diags: [], heredoc: '',
     heredoc_let: -1, heredoc_trim: false,
-    heredoc_lines: [], blocks: [], params: null_dict, params_depth: 0}
+    heredoc_lines: [], blocks: [], params: null_dict, params_depth: 0,
+    cmd_block_depth: 0}
 enddef
 
 # A heredoc assigned on line "lnum" up to "marker".  Vim ends it at a line
@@ -653,6 +654,9 @@ def Statement(st: dict<any>, lnum: number, text: string, col: number,
   elseif cmd == 'vim9script'
     st.vim9 = true
   elseif cmd == 'augroup'
+    if st.cmd_block_depth > 0
+      return
+    endif
     if rest[strlen(word)] == '!'
       # ":augroup!" deletes a group, nothing opens.
       return
@@ -718,6 +722,16 @@ export def Parse(lines: list<string>): dict<any>
       st.heredoc = '.'
       continue
     endif
+    # Inside the "{" block of ":autocmd" or ":command" a "{" at the end of a
+    # line opens a block or a dictionary, a "}" at the start ends one.
+    if st.cmd_block_depth > 0 && line !~ '^\s*["#]'
+      if line =~ '^\s*}'
+        st.cmd_block_depth -= 1
+      endif
+      if st.cmd_block_depth > 0 && line =~ '{\s*$'
+        st.cmd_block_depth += 1
+      endif
+    endif
     # Only a line that starts with a name can be a statement of interest;
     # this leaves out empty lines, comments, continuations and ranges.
     var m = matchstrpos(line, '^\s*\%(:\s*\)*\zs\h\w*')
@@ -740,6 +754,14 @@ export def Parse(lines: list<string>): dict<any>
       continue
     endif
     var cmd = CommandOf(word, InVim9(st))
+
+    # A "{" at the end of ":autocmd" or ":command" starts a block that runs
+    # later, when the event or the user command comes: an ":augroup" in it
+    # does not end the group around it.
+    if st.cmd_block_depth == 0 && line =~ '{\s*$' && (cmd == 'command'
+        || (cmd == 'autocmd' && AutocmdHasPattern(ArgText(line, col, word))))
+      st.cmd_block_depth = 1
+    endif
 
     # ":loadkeymap" reads the rest of the script as keymap lines, a heredoc
     # with a marker that no line has.
