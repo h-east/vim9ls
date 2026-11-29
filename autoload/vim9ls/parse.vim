@@ -669,6 +669,11 @@ def Statement(st: dict<any>, lnum: number, text: string, col: number,
         entry.symbol.end_line = lnum
       endif
     elseif arg_text =~ '^\S' && arg_text[0] != (is_vim9 ? '#' : '"')
+      # A group does not nest: another one replaces it.
+      if InKind(st, 'augroup')
+        var entry = remove(st.stack, -1)
+        entry.symbol.end_line = lnum
+      endif
       var name = matchstr(arg_text, '^\S\+')
       var symbol = NewSymbol(name, KIND_NAMESPACE, lnum, col, name_col)
       add(Container(st), symbol)
