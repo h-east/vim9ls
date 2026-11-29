@@ -246,23 +246,18 @@ export def Checks(parsed: dict<any>, lines: list<string>): dict<any>
     endif
     var copy = 'Vim9lsEnum_' .. s.name
     add(tail, [$'class {copy}', -1])
-    var has_new = false
     for c in s.children
       if c.line >= count || (c.kind != parse.KIND_FIELD
           && (c.kind != parse.KIND_METHOD || c.name != 'new'))
           || lines[c.line] =~ STATIC
         continue
       endif
-      has_new = has_new || c.kind == parse.KIND_METHOD
       var last = c.kind == parse.KIND_METHOD ? min([c.end_line, count - 1])
         : selection.StatementAt(lines, c.line)[1]
       for lnum in range(c.line, last)
         add(tail, [lines[lnum], -1])
       endfor
     endfor
-    if !has_new
-      tail += [['  def new()', -1], ['  enddef', -1]]
-    endif
     var rest = s.children->copy()
       ->filter((_, c) => c.kind != parse.KIND_ENUM_MEMBER)
     var values_end = (rest->empty() ? end : rest[0].line) - 1

@@ -1837,6 +1837,14 @@ def g:Test_compile_enum()
   assert_true(index(reported, [3, 'E1428: Duplicate enum value: A']) >= 0,
     string(reported))
   assert_equal([], reported->copy()->filter((_, r) => r[1] =~ '_Vim9ls'))
+
+  # Without a new() the arguments of a value are for the object variables,
+  # all of them optional.
+  helper.ChangeDoc(['vim9script', 'enum Default', "  A('a'),", '  B,',
+    "  C('c', 1)", '  const v: string', 'endenum'], helper.URI, 3)
+  assert_equal([[4, 'E118: Too many arguments for function: new']],
+    helper.WaitNotification('textDocument/publishDiagnostics')
+    .params.diagnostics->mapnew((_, d) => [d.range.start.line, d.message]))
   helper.StopServer()
 enddef
 
