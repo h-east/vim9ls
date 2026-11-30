@@ -30,9 +30,11 @@ export def CallAt(lines: list<string>, lnum: number, col: number,
         endif
         for pos in range(seg_start, stop)
           var c = strpart(line, pos, 1)
-          if c == '('
-            add(frames, {line: at, open: pos, commas: 0})
-          elseif c == ')' && !frames->empty()
+          # A "[" and a "{" open a frame too, so that the commas of a list
+          # or a dict are not counted for the call.
+          if c =~ '[(\[{]'
+            add(frames, {line: at, open: pos, commas: 0, call: c == '('})
+          elseif c =~ '[)\]}]' && !frames->empty()
             remove(frames, -1)
           elseif c == ',' && !frames->empty()
             frames[-1].commas += 1
@@ -40,11 +42,13 @@ export def CallAt(lines: list<string>, lnum: number, col: number,
         endfor
       endfor
     endfor
-    # A "(" that opens a list, a lambda or a grouping is not a call.
+    # A "(" that opens a lambda or a grouping is not a call, nor is a "["
+    # or a "{".
     while !frames->empty()
       var frame = frames[-1]
       var line = lines[frame.line]
-      var name = matchstr(strpart(line, 0, frame.open), refs.NAME .. '\+$')
+      var name = frame.call
+        ? matchstr(strpart(line, 0, frame.open), refs.NAME .. '\+$') : ''
       if name != '' && name =~ '^\h'
         var name_col = frame.open - strlen(name)
         var before = strpart(line, 0, name_col)

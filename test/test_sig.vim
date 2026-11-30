@@ -60,6 +60,41 @@ def g:Test_call_over_lines()
     [true, true]))
 enddef
 
+# The commas of a list or a dict in an argument do not separate the
+# arguments.
+def g:Test_call_list_dict_argument()
+  var line = 'call(F, [a, b], {x: 1, y: 2})'
+  # Inside the list, before and after its comma.
+  var hit = sig.Call(line, 10, true)
+  assert_equal('call', hit.name)
+  assert_equal(1, hit.active)
+  assert_equal(1, sig.Call(line, 13, true).active)
+  # Behind the list, inside the dict after its comma, and behind the dict.
+  assert_equal(2, sig.Call(line, 16, true).active)
+  assert_equal(2, sig.Call(line, 22, true).active)
+  assert_equal(2, sig.Call(line, 28, true).active)
+
+  # The dict of a popup_create() call over several lines.
+  var lines = [
+    'def Test()',
+    '    var winid = popup_create(new_text, {',
+    '        padding: [0, 1, 0, 1],',
+    '        border: [],',
+    '        borderchars: popup_borderchars,',
+    '        pos: screencol() > &columns / 1.7 ? "botright" : "botleft",',
+    "        line: 'cursor-1',",
+    "        col: 'cursor',",
+    "        moved: 'WORD',",
+    '        mapping: 0,',
+    '    })',
+    'enddef',
+  ]
+  hit = sig.CallAt(lines, 9, strlen(lines[9]), repeat([true], len(lines)))
+  assert_equal('popup_create', hit.name)
+  assert_equal(1, hit.line)
+  assert_equal(1, hit.active)
+enddef
+
 # The text each parameter span of "label" covers.
 def Spans(label: string): list<string>
   return sig.Parameters(label)->mapnew((_, p) => label[p[0] : p[1] - 1])
