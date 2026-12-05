@@ -1,8 +1,5 @@
 *vim9ls.txt*	A language server for Vim script, run by Vim itself
 
-Author:  Hirohito Higashi <h.east.727@gmail.com>
-License: Vim license, see |license|
-
 ==============================================================================
 CONTENTS					*vim9ls-contents*
 
@@ -13,6 +10,9 @@ CONTENTS					*vim9ls-contents*
 5. What it does				|vim9ls-features|
 6. Environment				|vim9ls-environment|
 7. Development				|vim9ls-development|
+8. Author				|vim9ls-author|
+9. AI					|vim9ls-ai|
+10. License				|vim9ls-license|
 
 ==============================================================================
 1. Introduction					*vim9ls-introduction*
@@ -439,5 +439,20 @@ The tests are in test/ and run with: >
 The Vim they run in is also the server they start, so it needs what the
 server needs, see |vim9ls-requirements|.  Unit tests read the parser and the
 conversions directly; the server tests start the server and talk LSP to it.
+
+==============================================================================
+8. Author					*vim9ls-author*
+
+Hirohito Higashi <h.east.727@gmail.com>
+
+==============================================================================
+9. AI						*vim9ls-ai*
+
+This plugin is developed with the support of AI (Claude).
+
+==============================================================================
+10. License					*vim9ls-license*
+
+Vim license, see |license|
 
  vim:tw=78:ts=8:noet:ft=help:norl:
