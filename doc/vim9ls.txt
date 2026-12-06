@@ -72,7 +72,7 @@ recommended one:
 
 With lsp.vim ~
 Install it the same way and add an entry for "vim" files to
-|g:lsp_server_list|.  Example: >vim9
+"g:lsp_server_list".  Example: >vim9
 	g:lsp_server_list = [{
 	  filetypes: ['vim'], name: 'vim9ls',
 	  cmd: function('vim9ls#Command'),
@@ -112,7 +112,7 @@ The client can give these in "initializationOptions" of "initialize":
 				least 1.  Another value is told about with a
 				log message and the default is used.
 				Default: 4096.
-With lsp.vim they go in the entry of |g:lsp_server_list|: >
+With lsp.vim they go in the entry of "g:lsp_server_list": >
 	initializationOptions: {workspace: {maxFiles: 8192}}
 <
 ==============================================================================
@@ -156,8 +156,9 @@ for one: nothing, since the current value of an option, file names and the
 like are the client's.  A client that declares "cmdlineCompletion" in its
 experimental capabilities is asked to complete it the way |i_CTRL-X_CTRL-V|
 does, see |vim9ls-cmdline-completion|; lsp.vim does that, see
-|lsp-cmdline-completion|.  "=", "," and a space bring the menu on there, a
-space for the name of an option as well, and give nothing elsewhere.
+"lsp-cmdline-completion" in its help.  "=", "," and a space bring the menu
+on there, a space for the name of an option as well, and give nothing
+elsewhere.
 The help entry of a builtin comes with "completionItem/resolve", for the item
 the client asks about: its first line as the detail, the rest as the
 documentation.
@@ -402,7 +403,7 @@ to read, the work begins and ends at once.  A script is
 read again when a document whose name it contains is saved, when it was open
 and is closed, when the folders change, and when the client reports it
 changed: the server asks the client to watch every "*.vim" file, where the
-client takes that.  With lsp.vim, use |:LspWorkspaceDiag|.
+client takes that.  With lsp.vim, use ":LspWorkspaceDiag".
 
 What was found in the scripts is kept in a file for each workspace folder, in
 "$XDG_CACHE_HOME/vim9ls", "~/.cache/vim9ls" when that is not set, and in
