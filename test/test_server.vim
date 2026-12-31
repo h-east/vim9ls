@@ -1176,9 +1176,10 @@ def g:Test_code_action_unused_parameter()
   var actions = helper.Request('textDocument/codeAction',
     {textDocument: {uri: helper.URI}, range: {start: {line: 0, character: 0},
       end: {line: 3, character: 0}}, context: {diagnostics: published}}).result
-  assert_equal(['Name the parameter "_"'], actions->mapnew((_, a) => a.title))
+  assert_equal(['Name the parameter "_unused"'],
+    actions->mapnew((_, a) => a.title))
   assert_equal({range: {start: {line: 1, character: 20},
-    end: {line: 1, character: 26}}, newText: '_'},
+    end: {line: 1, character: 26}}, newText: '_unused'},
     actions[0].edit.changes[helper.URI][0])
 
   # Not when the name there is no longer the one reported.

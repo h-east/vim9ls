@@ -3,6 +3,7 @@ vim9script
 import autoload '../autoload/vim9ls/parse.vim'
 import autoload '../autoload/vim9ls/unused.vim'
 import autoload '../autoload/vim9ls/diag.vim'
+import autoload '../autoload/vim9ls/fix.vim'
 
 # What unused.Unused() reports for "lines", as [line, message].
 def Unused(lines: list<string>): list<list<any>>
@@ -71,7 +72,7 @@ enddef
 def g:Test_unused_parameters()
   var lines =<< trim END
     vim9script
-    def F(used: number, unused: string, _: number, _: number)
+    def F(used: number, unused: string, _: number, _: number, _named: number)
       echo used
     enddef
     def G(Cb: func(number, string): bool, t: tuple<number, string>,
@@ -102,6 +103,38 @@ def g:Test_unused_parameters()
     [5, 'Unused parameter: f'],
     [18, 'Unused parameter: y'],
   ], Unused(lines))
+enddef
+
+# What the quick fixes for the unused parameters in "lines" put in.
+def Fixes(lines: list<string>): list<string>
+  var parsed = parse.Parse(lines)
+  var found = unused.Unused(parsed, lines)
+    ->filter((_, d) => d.message =~ '^Unused parameter')
+  return fix.Actions(parsed, lines, 'file:///x.vim',
+    diag.Diagnostics(found, lines, 'utf-8'), 'utf-8')
+    ->mapnew((_, a) => a.edit.changes['file:///x.vim'][0].newText)
+enddef
+
+def g:Test_unused_parameter_fix()
+  assert_equal(['_a', '_b', '_c'], Fixes(['vim9script',
+    'def F(a: number, b = 1,', '    c: string = "")', 'enddef']))
+  # The same name in another function does not matter.
+  assert_equal(['_a'], Fixes(['vim9script', 'def F(a: number)', 'enddef',
+    'def G(_a: number)', 'enddef']))
+
+  # Not when the new name is in use.
+  for lines in [
+      ['var _a = 1', 'def F(a: number)', 'enddef'],
+      ['def F(a: number, _a: number)', 'enddef'],
+      ['def F(a: number)', '  var _a = 1', '  echo _a', 'enddef'],
+      ['def F(a: number)', '  echo map([1], (_a, v) => v)', 'enddef']]
+    assert_equal([], Fixes(['vim9script'] + lines), string(lines))
+  endfor
+
+  # The name of a funcref must start with a capital.
+  assert_equal(['_Any'], Fixes(['vim9script',
+    'def F(A: func, B: func(number): bool, C = () => 1, Any: any)',
+    'enddef']))
 enddef
 
 def g:Test_unused_block_scope()

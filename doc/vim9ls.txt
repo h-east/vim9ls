@@ -313,7 +313,9 @@ the parser or one Vim reported: ":let" under Vim9 rules becomes "var" when it
 declares the variable and goes when the variable is there already or has a
 scope; the end a block lacks, "endif" for one, is put in where the
 indentation of the block stops; an end without a start is removed; a
-parameter that is not used is named "_".
+parameter that is not used gets a "_" in front of its name, unless the new
+name is in use or the parameter is a funcref, whose name must start with a
+capital.
 
 Diagnostics ~
 Reported when a document is opened and after its changes pause, or, to a
@@ -344,8 +346,9 @@ save:
   again after it is declared, as a hint with the "unnecessary" tag, which an
   editor may show faded.  An assignment counts as a use, and so does the name
   in an expression of an interpolated string or of a heredoc that evaluates.
-  "_" is left alone, and so are a variable of the script, which another
-  script may use, and what a legacy "function" declares.
+  "_" is left alone, and so are a parameter whose name starts with "_", a
+  variable of the script, which another script may use, and what a legacy
+  "function" declares.
 The reading is line by line and does not run the script.
 
 						*vim9ls-checker*

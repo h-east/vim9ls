@@ -29,7 +29,7 @@ import autoload './vim9ls/selection.vim'
 import autoload './vim9ls/unused.vim'
 import autoload './vim9ls/cache.vim'
 
-export const VERSION = '0.1.057'
+export const VERSION = '0.1.058'
 
 const SCRIPT = expand('<sfile>:p')
 

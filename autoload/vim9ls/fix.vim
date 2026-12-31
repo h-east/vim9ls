@@ -71,6 +71,33 @@ def LetFix(parsed: dict<any>, lines: list<string>, lnum: number, col: number,
     util.Range(lines, lnum, col, lnum, stop, encoding), newText: ''}}
 enddef
 
+# Whether the parameter "name" at byte "col" of line "lnum" can have a "_" put
+# in front of it.
+def CanUnderscore(parsed: dict<any>, lines: list<string>, lnum: number,
+    col: number, name: string): bool
+  # The name of a funcref must start with a capital.  Without a type the
+  # default value may be a funcref.
+  if name =~ '^\u' && matchstr(lines[lnum], '^\s*:\s*\zs\a\+',
+      col + strlen(name)) =~ '^\%(func\)\=$'
+    return false
+  endif
+  # The new name must not be in use in the script or in the function.
+  var new_name = '_' .. name
+  if refs.Resolve(parsed, {text: new_name, col: col,
+      end: col + strlen(new_name), prev: ' ', in_string: false}, lnum)
+      != null_dict
+    return false
+  endif
+  for f in parse.AllSymbols(parsed.symbols)
+    if (f.kind == parse.KIND_FUNCTION || f.kind == parse.KIND_METHOD)
+        && f.line <= lnum && lnum <= f.end_line
+        && match(lines[f.line : f.end_line], '\<' .. new_name .. '\>') >= 0
+      return false
+    endif
+  endfor
+  return true
+enddef
+
 # The quick fixes for "diagnostics", the ones the client sends along, of the
 # document at "uri", as LSP CodeAction items.  What a fix needs is in the
 # "data" of a diagnostic, see diag.FixData(); one without it has no fix.
@@ -99,11 +126,11 @@ export def Actions(parsed: dict<any>, lines: list<string>, uri: string,
       fix = {title: 'Remove the ' .. data.what .. ' without a start',
         edit: {range: LineRange(lines, lnum, encoding), newText: ''}}
     elseif kind == 'underscore'
-      # "_" is how Vim9 script names what it does not use; any number of
-      # parameters may be named so.
       if strpart(lines[lnum], data.col, data.end - data.col) == data.name
-        fix = {title: 'Name the parameter "_"', edit: {range: util.Range(
-          lines, lnum, data.col, lnum, data.end, encoding), newText: '_'}}
+          && CanUnderscore(parsed, lines, lnum, data.col, data.name)
+        fix = {title: $'Name the parameter "_{data.name}"', edit: {
+          range: util.Range(lines, lnum, data.col, lnum, data.end, encoding),
+          newText: '_' .. data.name}}
       endif
     endif
     # Vim may report the same error twice, worded two ways.
