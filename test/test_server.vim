@@ -818,6 +818,25 @@ def g:Test_rename_member()
   assert_equal([7, 11, 17, 18, 19], Lines(Rename(18, 'Go').result, uri))
 enddef
 
+# A client may spell the URI of a document another way than the server would.
+def g:Test_member_in_a_document_with_another_uri()
+  var uri = 'file:///tmp/%58member.vim'
+  helper.StartServer()
+  helper.Initialize()
+  helper.OpenDoc(['vim9script', 'class A', '  def Go()', '  enddef',
+    'endclass', 'class B extends A', '  def Go()', '  enddef', 'endclass',
+    'var b = B.new()', 'b.Go()'], uri)
+  var at = helper.Params(10, 2, uri)
+  var Lines = (list: list<dict<any>>) =>
+    list->mapnew((_, l) => l.range.start.line)->sort('n')
+  assert_equal([2, 6, 10], Lines(helper.Request('textDocument/references',
+    extendnew(at, {context: {includeDeclaration: true}})).result))
+  assert_equal([2, 6, 10], Lines(helper.Request(
+    'textDocument/documentHighlight', at).result))
+  assert_equal([2, 6, 10], Lines(helper.Request('textDocument/rename',
+    extendnew(at, {newName: 'Run'})).result.changes[uri]))
+enddef
+
 # Only the names that can be used at the cursor: by scope, after an object or
 # a class, types where a type goes, and none where a name is given.
 def g:Test_completion_usable()

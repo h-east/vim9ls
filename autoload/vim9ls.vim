@@ -29,7 +29,7 @@ import autoload './vim9ls/selection.vim'
 import autoload './vim9ls/unused.vim'
 import autoload './vim9ls/cache.vim'
 
-export const VERSION = '0.1.064'
+export const VERSION = '0.1.065'
 
 const SCRIPT = expand('<sfile>:p')
 
@@ -1152,7 +1152,7 @@ enddef
 
 # Tells the symbol of "hit" from any other in any script.
 def SymbolKey(hit: dict<any>): string
-  return $'{hit.uri}:{hit.symbol.line}:{hit.symbol.name_col}'
+  return $'{hit.path}:{hit.symbol.line}:{hit.symbol.name_col}'
 enddef
 
 # What defines "name" after a "." that follows "owner", see OwnerOf(): its
@@ -1351,6 +1351,18 @@ def Mentions(path: string, name: string): dict<any>
   return match(lines, '\V' .. name) < 0 ? null_dict : ScriptAt(path)
 enddef
 
+# The scripts at "paths" that Mentions() finds "name" in, each with its path.
+def ScriptsWith(paths: list<string>, name: string): list<dict<any>>
+  var out: list<dict<any>> = []
+  for path in paths
+    var script = Mentions(path, name)
+    if script != null_dict
+      add(out, extendnew(script, {path: path}))
+    endif
+  endfor
+  return out
+enddef
+
 def IsMember(s: dict<any>): bool
   return index([parse.KIND_FIELD, parse.KIND_METHOD, parse.KIND_ENUM_MEMBER],
     s.kind) >= 0
@@ -1358,8 +1370,10 @@ enddef
 
 # The declarations that stand for the same member as "hit", by SymbolKey():
 # its own and, for one an object has, those in the types above and below it
-# that have the member as well.  "paths" is where types below are looked for.
-def MemberDecls(hit: dict<any>, paths: list<string>): dict<dict<any>>
+# that have the member as well.  Types below are looked for in the script "own"
+# and those at "paths".
+def MemberDecls(hit: dict<any>, own: dict<any>,
+    paths: list<string>): dict<dict<any>>
   var name = hit.symbol.name
   var decls = {[SymbolKey(hit)]: hit}
   if hit.symbol->get('static', false) || name =~# '^new'
@@ -1384,14 +1398,10 @@ def MemberDecls(hit: dict<any>, paths: list<string>): dict<dict<any>>
     endfor
     next += Parents(type)->filter((_, p) =>
       MemberOf({is: OWNER_OBJECT, type: p}, name) != null_dict)
-    for path in paths
-      var script = Mentions(path, type.symbol.name)
-      if script == null_dict
-        continue
-      endif
+    for script in [own] + ScriptsWith(paths, type.symbol.name)
       for s in script.parsed.symbols
         if index(TYPE_KINDS, s.kind) >= 0 && NamesType(s, type.symbol)
-          var below = extendnew(script, {symbol: s, path: path})
+          var below = extendnew(script, {symbol: s})
           if Parents(below)->indexof((_, p) => SymbolKey(p) == key) >= 0
             add(next, below)
           endif
@@ -1421,20 +1431,16 @@ def MembersNamed(script: dict<any>, name: string): list<dict<any>>
   return out
 enddef
 
-# Where the member "hit" is used in the scripts "paths", as SharedUses() gives
-# it: "uses", and "unsure" where it may as well be the member of another type.
-def MemberUses(hit: dict<any>, paths: list<string>,
+# Where the member "hit" is used in the script "own" and those at "paths", as
+# SharedUses() gives it: "uses", and "unsure" where it may as well be the
+# member of another type.
+def MemberUses(hit: dict<any>, own: dict<any>, paths: list<string>,
     declaration: bool): dict<list<dict<any>>>
   var name = hit.symbol.name
-  var decls = MemberDecls(hit, paths)
+  var decls = MemberDecls(hit, own, paths)
   var out: dict<list<dict<any>>> = {uses: [], unsure: []}
   var known: dict<any> = {}
-  for path in paths
-    var found = Mentions(path, name)
-    if found == null_dict
-      continue
-    endif
-    var script = extendnew(found, {path: path})
+  for script in [own] + ScriptsWith(paths, name)
     var named = MembersNamed(script, name)
     var ours = named->copy()->filter((_, m) => decls->has_key(SymbolKey(m)))
     var Use = (lnum: number, col: number) => ({uri: script.uri,
@@ -1446,7 +1452,7 @@ def MemberUses(hit: dict<any>, paths: list<string>,
       endif
       declared[$'{s.line}:{s.name_col}'] = true
       if declaration
-          && decls->has_key(SymbolKey({uri: script.uri, symbol: s}))
+          && decls->has_key(SymbolKey({path: script.path, symbol: s}))
         add(out.uses, Use(s.line, s.name_col))
       endif
     endfor
@@ -1493,7 +1499,7 @@ enddef
 def SharedUses(hit: dict<any>, shared: dict<any>,
     declaration: bool): list<dict<any>>
   if IsMember(hit.symbol)
-    return MemberUses(hit, [hit.path] + UsersOf(hit.path), declaration).uses
+    return MemberUses(hit, hit, UsersOf(hit.path), declaration).uses
   endif
   var out: list<dict<any>> = []
   for r in refs.References(hit.parsed, hit.lines, hit.symbol, declaration)
@@ -1977,7 +1983,7 @@ def Highlights(params: dict<any>): any
   endif
   var uses: list<dict<any>> = []
   if IsMember(hit.symbol)
-    uses = MemberUses(hit, [w.path], true).uses
+    uses = MemberUses(hit, ScriptOf(w), [], true).uses
   elseif hit.uri == w.uri
     for r in refs.References(hit.parsed, hit.lines, hit.symbol, true)
       var text = hit.lines[r.line][r.col : r.end - 1]
@@ -2040,7 +2046,7 @@ def Rename(params: dict<any>): any
   endif
   var uses: list<dict<any>>
   if IsMember(w.hit.symbol)
-    var found = MemberUses(w.hit, [w.hit.path] + UsersOf(w.hit.path), true)
+    var found = MemberUses(w.hit, w.hit, UsersOf(w.hit.path), true)
     # Renaming only some of the uses would break the script.
     if !found.unsure->empty()
       var use = found.unsure[0]
