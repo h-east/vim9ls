@@ -251,13 +251,14 @@ For the names the script defines: functions, variables and parameters, classes
 and their members, enum values, imports and user commands.  A name is looked
 up from where it is used: the innermost function that declares it wins, so a
 local hides a script variable of the same name.  A member counts only after a
-".", and is that of the class, interface or enum the name before the "."
-stands for or is declared with, or of one it extends.  When that is not known,
-as after "GetBox().", the member is found if just one class of the script has
-it.  A function named in a string ("function('Name')") counts as a use; a
-variable named in a string does not.  On the line that declares a name, with a
-type after it or not, a member as well, the name itself is found, so all of
-these work from there too.
+".", a static one also by its name alone in its class, and is that of the
+class, interface or enum the name before the "." stands for or is declared
+with, or of one it extends.  When that is not known, as after "GetBox().",
+definition goes to the member if just one class of the script has it.  A
+function named in a string ("function('Name')") counts as a use; a variable
+named in a string does not.  On the line that declares a name, with a type
+after it or not, a member as well, the name itself is found, so all of these
+work from there too.
 Under Vim9 rules "s:Name" and "Name" are the same script-local name; in legacy
 script they are two different functions.
 Definition also follows an import: "alias.Name" goes to the exported name in
@@ -277,6 +278,12 @@ Rename changes the name proper and leaves a "s:" or "<SID>", or the "foo#bar#"
 of an autoload name, in place.  A name that is not defined in the document
 and not shared by the script that defines it, a builtin for one, cannot be
 renamed.
+References and rename take a member together with the same member of the
+types its own extends or implements, and of those that extend or implement
+it, also in the other scripts.  A use where it is not known what the name
+before the "." stands for counts when no other type the script defines or
+imports has a member of that name.  Otherwise references leave it out, and
+rename changes nothing and gives the line in an error.
 Under Vim9 rules a variable declared inside a block, an "if", "while", "for"
 or "try" with each of its branches, is seen from its declaration to the end
 of that block, so two blocks may declare the same name and are told apart.

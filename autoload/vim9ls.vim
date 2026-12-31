@@ -29,7 +29,7 @@ import autoload './vim9ls/selection.vim'
 import autoload './vim9ls/unused.vim'
 import autoload './vim9ls/cache.vim'
 
-export const VERSION = '0.1.063'
+export const VERSION = '0.1.064'
 
 const SCRIPT = expand('<sfile>:p')
 
@@ -1031,8 +1031,10 @@ const OWNER_OBJECT = 4
 
 # What "owner", names joined by dots, stands for at line "lnum" of "script":
 # "is" is one of the above, "type" the script of an import, or the script of
-# a class, an interface or an enum with its "symbol".
-def OwnerOf(script: dict<any>, lnum: number, owner: string): dict<any>
+# a class, an interface or an enum with its "symbol".  "known" keeps what was
+# looked up for the next call with the same scripts.
+def OwnerOf(script: dict<any>, lnum: number, owner: string,
+    known: dict<any> = {}): dict<any>
   var chain = split(owner, '\.', true)
   var found: dict<any> = {is: OWNER_UNKNOWN}
   if chain[0] == 'this' || chain[0] == 'super'
@@ -1044,10 +1046,15 @@ def OwnerOf(script: dict<any>, lnum: number, owner: string): dict<any>
       found = {is: OWNER_OBJECT, type: around}
     endif
   elseif chain[0] != ''
-    var first = refs.Resolve(script.parsed, {text: chain[0], prev: ' ',
-      in_string: false}, lnum)
+    var first = ResolveIn(script, {text: chain[0], prev: ' ',
+      in_string: false}, lnum, known)
     if first != null_dict
-      found = OwnerFrom(extendnew(script, {symbol: first}))
+      var hit = extendnew(script, {symbol: first})
+      var key = SymbolKey(hit)
+      if !known->has_key(key)
+        known[key] = OwnerFrom(hit)
+      endif
+      found = known[key]
     endif
   endif
   for name in chain[1 :]
@@ -1058,6 +1065,16 @@ def OwnerOf(script: dict<any>, lnum: number, owner: string): dict<any>
     found = member == null_dict ? {is: OWNER_UNKNOWN} : OwnerFrom(member)
   endfor
   return found
+enddef
+
+# refs.Resolve() with the index of "script" kept in "known".
+def ResolveIn(script: dict<any>, token: dict<any>, lnum: number,
+    known: dict<any>): dict<any>
+  if !known->has_key(script.uri)
+    known[script.uri] = refs.Index(script.parsed)
+  endif
+  return refs.Find(known[script.uri], token, lnum,
+    script.parsed.vim9 || parse.InVim9At(script.parsed, lnum))
 enddef
 
 # OwnerOf() for the name "hit" defines.
@@ -1076,7 +1093,12 @@ def OwnerFrom(hit: dict<any>): dict<any>
   elseif s.kind == parse.KIND_FUNCTION || s.kind == parse.KIND_METHOD
     return {is: OWNER_OTHER}
   endif
-  var type = hints.VariableType(hit.parsed, hit.lines, s)
+  # "Class.new()" is read from the line, inferring a type takes much longer.
+  var type = s.detail != '' ? s.detail : matchstr(hit.lines->get(s.line, ''),
+    '\<' .. s.name .. '\s*=\s*\zs\%(\h\w*\.\)\=\u\w*\ze\.new\w*([^()]*)\s*$')
+  if type == ''
+    type = hints.VariableType(hit.parsed, hit.lines, s)
+  endif
   var m = matchlist(type, '^\%(object<\)\=\(\%(\h\w*\.\)\=\u\w*\)>\=$')
   if m->empty()
     return {is: type == '' || type =~ '^\%(any$\|object\)' ? OWNER_UNKNOWN
@@ -1153,6 +1175,19 @@ def MemberOf(owner: dict<any>, name: string): dict<any>
   return null_dict
 enddef
 
+# The static member "name" of the class around line "lnum", where it goes by
+# its name alone; null_dict when there is none.
+def StaticHere(script: dict<any>, lnum: number, name: string): dict<any>
+  var around = TypeAround(script, lnum)
+  if around == null_dict
+    return null_dict
+  endif
+  var i = around.symbol.children->indexof((_, s) =>
+    s.name == name && s->get('static', false))
+  return i < 0 ? null_dict
+    : extendnew(around, {symbol: around.symbol.children[i]})
+enddef
+
 # Lookup() for a "token" after a ".".  When what is in front of it is not
 # known, the name counts if just one class in the script has it.
 def LookupMember(script: dict<any>, lnum: number, line: string,
@@ -1195,6 +1230,11 @@ def Lookup(w: dict<any>, token: dict<any>): dict<any>
   if found != null_dict
     return {path: w.path, uri: w.uri, lines: w.doc.lines, parsed: parsed,
       symbol: found}
+  endif
+
+  var static = StaticHere(ScriptOf(w), w.lnum, token.text)
+  if static != null_dict
+    return static
   endif
 
   # "foo#bar#Func": a legacy autoload function in autoload/foo/bar.vim.
@@ -1311,11 +1351,150 @@ def Mentions(path: string, name: string): dict<any>
   return match(lines, '\V' .. name) < 0 ? null_dict : ScriptAt(path)
 enddef
 
+def IsMember(s: dict<any>): bool
+  return index([parse.KIND_FIELD, parse.KIND_METHOD, parse.KIND_ENUM_MEMBER],
+    s.kind) >= 0
+enddef
+
+# The declarations that stand for the same member as "hit", by SymbolKey():
+# its own and, for one an object has, those in the types above and below it
+# that have the member as well.  "paths" is where types below are looked for.
+def MemberDecls(hit: dict<any>, paths: list<string>): dict<dict<any>>
+  var name = hit.symbol.name
+  var decls = {[SymbolKey(hit)]: hit}
+  if hit.symbol->get('static', false) || name =~# '^new'
+      || hit.symbol.kind == parse.KIND_ENUM_MEMBER
+    return decls
+  endif
+  var seen: dict<bool> = {}
+  var next = [extendnew(hit,
+    {symbol: Enclosing(hit.parsed.symbols, hit.symbol)})]
+  while !next->empty()
+    var type = remove(next, 0)
+    var key = SymbolKey(type)
+    if seen->has_key(key)
+      continue
+    endif
+    seen[key] = true
+    for s in type.symbol.children
+      if s.name == name
+        var decl = extendnew(type, {symbol: s})
+        decls[SymbolKey(decl)] = decl
+      endif
+    endfor
+    next += Parents(type)->filter((_, p) =>
+      MemberOf({is: OWNER_OBJECT, type: p}, name) != null_dict)
+    for path in paths
+      var script = Mentions(path, type.symbol.name)
+      if script == null_dict
+        continue
+      endif
+      for s in script.parsed.symbols
+        if index(TYPE_KINDS, s.kind) >= 0 && NamesType(s, type.symbol)
+          var below = extendnew(script, {symbol: s, path: path})
+          if Parents(below)->indexof((_, p) => SymbolKey(p) == key) >= 0
+            add(next, below)
+          endif
+        endif
+      endfor
+    endfor
+  endwhile
+  return decls
+enddef
+
+# The members "name" of the types "script" defines or imports.
+def MembersNamed(script: dict<any>, name: string): list<dict<any>>
+  var out: list<dict<any>> = []
+  var imported = script.parsed.symbols->copy()
+    ->filter((_, s) => s.kind == parse.KIND_MODULE)
+    ->mapnew((_, s) => OwnerFrom(extendnew(script, {symbol: s})))
+    ->filter((_, o) => o.is == OWNER_IMPORT)
+    ->mapnew((_, o) => o.type)
+  for from in [script] + imported
+    for type in from.parsed.symbols
+      if index(TYPE_KINDS, type.kind) >= 0
+        out += type.children->copy()->filter((_, s) => s.name == name)
+          ->mapnew((_, s) => extendnew(from, {symbol: s}))
+      endif
+    endfor
+  endfor
+  return out
+enddef
+
+# Where the member "hit" is used in the scripts "paths", as SharedUses() gives
+# it: "uses", and "unsure" where it may as well be the member of another type.
+def MemberUses(hit: dict<any>, paths: list<string>,
+    declaration: bool): dict<list<dict<any>>>
+  var name = hit.symbol.name
+  var decls = MemberDecls(hit, paths)
+  var out: dict<list<dict<any>>> = {uses: [], unsure: []}
+  var known: dict<any> = {}
+  for path in paths
+    var found = Mentions(path, name)
+    if found == null_dict
+      continue
+    endif
+    var script = extendnew(found, {path: path})
+    var named = MembersNamed(script, name)
+    var ours = named->copy()->filter((_, m) => decls->has_key(SymbolKey(m)))
+    var Use = (lnum: number, col: number) => ({uri: script.uri,
+      lines: script.lines, line: lnum, col: col, end: col + strlen(name)})
+    var declared: dict<bool> = {}
+    for s in parse.AllSymbols(script.parsed.symbols)
+      if s.name != name
+        continue
+      endif
+      declared[$'{s.line}:{s.name_col}'] = true
+      if declaration
+          && decls->has_key(SymbolKey({uri: script.uri, symbol: s}))
+        add(out.uses, Use(s.line, s.name_col))
+      endif
+    endfor
+    var vim9_at = parse.Vim9Lines(script.parsed, len(script.lines))
+    for lnum in range(len(script.lines))
+      var line = script.lines[lnum]
+      if stridx(line, name) < 0
+        continue
+      endif
+      for token in refs.Tokens(line, vim9_at[lnum])
+        # A ":" after the name is read as a part of it.
+        if token.text->trim(':', 2) != name || token.in_string
+            || declared->has_key($'{lnum}:{token.col}')
+          continue
+        endif
+        var use = Use(lnum, token.col)
+        var member: dict<any> = null_dict
+        if token.prev == '.'
+          var owner = OwnerOf(script, lnum,
+            refs.OwnerIn(strpart(line, 0, token.col - 1)), known)
+          if owner.is == OWNER_UNKNOWN
+            if !ours->empty()
+              add(len(ours) == len(named) ? out.uses : out.unsure, use)
+            endif
+            continue
+          elseif owner.is != OWNER_OTHER
+            member = MemberOf(owner, name)
+          endif
+        elseif ResolveIn(script, token, lnum, known) == null_dict
+          member = StaticHere(script, lnum, name)
+        endif
+        if member != null_dict && decls->has_key(SymbolKey(member))
+          add(out.uses, use)
+        endif
+      endfor
+    endfor
+  endfor
+  return out
+enddef
+
 # Where "shared" is used: in its own script, and in the scripts that may use
 # it.  Each use as {uri, lines, line, col, end}, the span of the name after
 # the last "#".
 def SharedUses(hit: dict<any>, shared: dict<any>,
     declaration: bool): list<dict<any>>
+  if IsMember(hit.symbol)
+    return MemberUses(hit, [hit.path] + UsersOf(hit.path), declaration).uses
+  endif
   var out: list<dict<any>> = []
   for r in refs.References(hit.parsed, hit.lines, hit.symbol, declaration)
     var text = hit.lines[r.line][r.col : r.end - 1]
@@ -1796,8 +1975,10 @@ def Highlights(params: dict<any>): any
       kind: UseKind(w.doc.lines->get(r.line, ''), r.col, r.end),
     }))
   endif
-  var uses: list<dict<number>> = []
-  if hit.uri == w.uri
+  var uses: list<dict<any>> = []
+  if IsMember(hit.symbol)
+    uses = MemberUses(hit, [w.path], true).uses
+  elseif hit.uri == w.uri
     for r in refs.References(hit.parsed, hit.lines, hit.symbol, true)
       var text = hit.lines[r.line][r.col : r.end - 1]
       uses->add({line: r.line, col: r.col + strridx(text, '#') + 1,
@@ -1831,7 +2012,7 @@ def Renamable(params: dict<any>): dict<any>
   endif
   w.hit = hit
   w.shared = Shared(hit)
-  if hit.uri != w.uri && w.shared == null_dict
+  if hit.uri != w.uri && w.shared == null_dict && !IsMember(hit.symbol)
     return null_dict
   endif
   w.name = matchstr(refs.Core(w.token.text), '[^#]*$')
@@ -1857,8 +2038,21 @@ def Rename(params: dict<any>): any
   if w == null_dict
     throw 'InvalidParams: the name is not defined in this file'
   endif
+  var uses: list<dict<any>>
+  if IsMember(w.hit.symbol)
+    var found = MemberUses(w.hit, [w.hit.path] + UsersOf(w.hit.path), true)
+    # Renaming only some of the uses would break the script.
+    if !found.unsure->empty()
+      var use = found.unsure[0]
+      throw printf('InvalidParams: not known which "%s" is meant in %s line %d',
+        w.name, fnamemodify(util.UriToPath(use.uri), ':t'), use.line + 1)
+    endif
+    uses = found.uses
+  else
+    uses = SharedUses(w.hit, w.shared, true)
+  endif
   var changes: dict<list<dict<any>>> = {}
-  for u in SharedUses(w.hit, w.shared, true)
+  for u in uses
     if !changes->has_key(u.uri)
       changes[u.uri] = []
     endif

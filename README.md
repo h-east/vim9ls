@@ -116,8 +116,9 @@ See `:help vim9ls` for the details.
   document are seen to when the client asks for it.
 - Definition, references and rename for what the script defines; definition
   follows imports and legacy autoload functions into other files, and
-  references and rename follow an exported name or an autoload function into
-  the other files of the plugin and the open documents.
+  references and rename follow an exported name, a member of a class or an
+  autoload function into the other files of the plugin and the open
+  documents.
 - Signature help for builtin functions and the script's own; the arguments
   of a builtin come with their names and types as `getinfo()` reports them,
   and the return type.

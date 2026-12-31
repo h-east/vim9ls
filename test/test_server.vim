@@ -723,6 +723,101 @@ def g:Test_member_owner()
   assert_equal([], Names(23))
 enddef
 
+# A member is renamed with its uses and nothing else: not a member of another
+# class, but the ones an interface or "extends" ties it to, in the other
+# scripts as well.
+def g:Test_rename_member()
+  var root = helper.HERE .. '/Xproj'
+  mkdir(root .. '/autoload', 'pR')
+  mkdir(root .. '/plugin', 'p')
+  var lib = root .. '/autoload/xshape.vim'
+  writefile([
+    'vim9script',
+    'export interface HasArea',
+    '  def Area(): number',
+    'endinterface',
+    'export class Box implements HasArea',
+    '  static var made = 0',
+    '  def Area(): number',
+    '    made += 1',
+    '    return 1',
+    '  enddef',
+    'endclass',
+    'class Other',
+    '  def Area(): number',
+    '    return 2',
+    '  enddef',
+    'endclass',
+    'echo Other.new().Area()',
+  ], lib)
+  var lines = [
+    'vim9script',
+    "import autoload 'xshape.vim' as shape",
+    'class First',
+    '  def Go()',
+    '  enddef',
+    'endclass',
+    'class Second',
+    '  def Go()',
+    '  enddef',
+    'endclass',
+    'class Third extends Second',
+    '  def Go()',
+    '  enddef',
+    'endclass',
+    'var a = First.new()',
+    'var b = Second.new()',
+    'var c: Third = Third.new()',
+    'a.Go()',
+    'b.Go()',
+    'c.Go()',
+    'var box = shape.Box.new()',
+    'echo box.Area() shape.Box.made',
+    'var d: dict<any> = {}',
+    'echo d.Go',
+  ]
+  var uri = util.PathToUri(root .. '/plugin/xmain.vim')
+  var lib_uri = util.PathToUri(lib)
+  helper.StartServer()
+  helper.Initialize()
+  helper.OpenDoc(lines, uri)
+
+  var Rename = (lnum: number, name: string) => helper.Request(
+    'textDocument/rename', extend(helper.Params(lnum,
+      strridx(lines[lnum], name), uri), {newName: 'New'}))
+  var Lines = (result: dict<any>, of: string) => result.changes->get(of, [])
+    ->mapnew((_, e) => e.range.start.line)->sort('n')
+  var result = Rename(17, 'Go').result
+  assert_equal([3, 17], Lines(result, uri))
+  assert_equal([uri], keys(result.changes))
+  assert_equal([7, 11, 18, 19], Lines(Rename(18, 'Go').result, uri))
+  result = Rename(21, 'made').result
+  assert_equal([21], Lines(result, uri))
+  assert_equal([5, 7], Lines(result, lib_uri))
+  # The library has an "Area" of another class too.
+  var resp = Rename(21, 'Area')
+  assert_equal(-32602, resp.error.code)
+  assert_match('"Area" is meant in xshape.vim line 17', resp.error.message)
+
+  # The references leave out what is not known.
+  assert_equal([[2, 6], [6, 6], [21, 9]], helper.Request(
+    'textDocument/references', extend(helper.Params(21,
+      strridx(lines[21], 'Area'), uri),
+      {context: {includeDeclaration: true}})).result
+    ->mapnew((_, l) => [l.range.start.line, l.range.start.character]))
+  assert_equal([7, 11, 18, 19], helper.Request(
+    'textDocument/documentHighlight', helper.Params(18, 2, uri)).result
+    ->mapnew((_, l) => l.range.start.line))
+
+  # A use that is not known stops it, until no other class has a "Go".
+  lines[17] = 'Get().Go()'
+  helper.ChangeDoc(lines, uri)
+  assert_equal(-32602, Rename(18, 'Go').error.code)
+  lines[3] = '  def Stop()'
+  helper.ChangeDoc(lines, uri)
+  assert_equal([7, 11, 17, 18, 19], Lines(Rename(18, 'Go').result, uri))
+enddef
+
 # Only the names that can be used at the cursor: by scope, after an object or
 # a class, types where a type goes, and none where a name is given.
 def g:Test_completion_usable()
