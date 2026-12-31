@@ -2236,6 +2236,57 @@ def g:Test_compile_big_document()
   helper.StopServer()
 enddef
 
+# The messages last sent for "uri" once they are "expected", or after a while.
+def LastMessages(uri: string, expected: list<string>): any
+  var last: any = null
+  helper.WaitFor(() => {
+    for n in helper.notifications
+      if n->get('method', '') == 'textDocument/publishDiagnostics'
+          && n.params.uri == uri
+        last = n.params.diagnostics->mapnew((_, d) => d.message)
+      endif
+    endfor
+    return last == expected
+  }, 3000)
+  return last
+enddef
+
+# A script is checked again, without a change of its own, once what it imports
+# is saved or closed.
+def g:Test_compile_import_saved()
+  helper.NeedChecker()
+  var root = helper.HERE .. '/Xsaved'
+  mkdir(root, 'pR')
+  const LIB = ['vim9script', 'export def Area(): number', '  return 1',
+    'enddef']
+  const NEW_LIB = LIB->mapnew((_, l) => substitute(l, 'Area', 'Size', ''))
+  const USER = ['vim9script', "import './xlib.vim'", 'def F(): number',
+    '  return xlib.Size()', 'enddef']
+  const NO_SIZE = ['E1048: Item not found in script: Size']
+  var lib = util.PathToUri(root .. '/xlib.vim')
+  var user = util.PathToUri(root .. '/user.vim')
+  writefile(LIB, root .. '/xlib.vim')
+  writefile(USER, root .. '/user.vim')
+  helper.StartServer()
+  try
+    helper.Initialize()
+    helper.OpenDoc(LIB, lib)
+    helper.OpenDoc(USER, user)
+    assert_equal(NO_SIZE, LastMessages(user, NO_SIZE))
+
+    helper.ChangeDoc(NEW_LIB, lib)
+    writefile(NEW_LIB, root .. '/xlib.vim')
+    helper.Notify('textDocument/didSave', {textDocument: {uri: lib}})
+    assert_equal([], LastMessages(user, []), 'saved')
+
+    writefile(LIB + [''], root .. '/xlib.vim')
+    helper.Notify('textDocument/didClose', {textDocument: {uri: lib}})
+    assert_equal(NO_SIZE, LastMessages(user, NO_SIZE), 'closed')
+  finally
+    helper.StopServer()
+  endtry
+enddef
+
 # A script that imports one being edited is checked against its file.
 def g:Test_compile_import_of_edited_document()
   helper.NeedChecker()

@@ -29,7 +29,7 @@ import autoload './vim9ls/selection.vim'
 import autoload './vim9ls/unused.vim'
 import autoload './vim9ls/cache.vim'
 
-export const VERSION = '0.1.065'
+export const VERSION = '0.1.066'
 
 const SCRIPT = expand('<sfile>:p')
 
@@ -423,11 +423,16 @@ def Checked(path: string, stamp: string, d: dict<any>,
   AnswerHeld()
 enddef
 
+# Whether "lines" have the name of the script at "path" in them.
+def Names(lines: list<string>, path: string): bool
+  var name = fnamemodify(path, ':t:r')
+  return lines->indexof((_, line) => stridx(line, name) >= 0) >= 0
+enddef
+
 # The scripts reported that name the one at "path", which may import it.
 def Mentioning(path: string): list<string>
-  var name = fnamemodify(path, ':t:r')
   return keys(reported)->filter((_, p) => p != path && filereadable(p)
-    && readfile(p)->indexof((_, line) => stridx(line, name) >= 0) >= 0)
+    && Names(readfile(p), path))
 enddef
 
 def WorkspacePull(id: any, params: dict<any>)
@@ -600,6 +605,20 @@ def Publish(uri: string, version: any, items: list<dict<any>>, errors: any)
     version: d.version,
     diagnostics: WithCompiled(d, items),
   })
+enddef
+
+# Has the open documents that name the script at "path", which may import it,
+# checked again.  Only what the checker reports depends on an import.
+def CheckUsers(path: string)
+  if !compile.enabled
+    return
+  endif
+  for [uri, d] in items(docs)
+    if util.UriToPath(uri) != path && Names(d.lines, path)
+      d.compiled_now = false
+      PublishDiagnostics(uri)
+    endif
+  endfor
 enddef
 
 # Typing brings a change with every keystroke; the diagnostics wait until
@@ -2156,12 +2175,15 @@ def Notification(method: string, params: dict<any>)
   elseif method == 'textDocument/didSave'
     compile.FilesChanged()
     PublishDiagnostics(params.textDocument.uri)
-    ScanWorkspace(Mentioning(util.UriToPath(params.textDocument.uri)))
+    var path = util.UriToPath(params.textDocument.uri)
+    CheckUsers(path)
+    ScanWorkspace(Mentioning(path))
   elseif method == 'textDocument/didClose'
     compile.FilesChanged()
     if docs->has_key(params.textDocument.uri)
       remove(docs, params.textDocument.uri)
     endif
+    CheckUsers(util.UriToPath(params.textDocument.uri))
     ScanWorkspace()
   elseif method == 'workspace/didChangeWorkspaceFolders'
     var event = params->get('event', {})

@@ -171,8 +171,8 @@ given.
 | --- | --- | --- |
 | `textDocument/didOpen` | yes |  |
 | `textDocument/didChange` | yes | incremental |
-| `textDocument/didSave` | yes | the diagnostics once more, on the saved text |
-| `textDocument/didClose` | yes |  |
+| `textDocument/didSave` | yes | the diagnostics once more, also of the open scripts that name this one |
+| `textDocument/didClose` | yes | the open scripts that name this one are checked again |
 | `textDocument/willSave` | no | nothing to do before a write |
 | `textDocument/willSaveWaitUntil` | no |  |
 | `notebookDocument/didOpen` | no | Vim script has no notebooks |
