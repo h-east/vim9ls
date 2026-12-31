@@ -8,11 +8,16 @@ import autoload './refs.vim'
 # How far up a call may have started.
 const LOOKBACK = 32
 
+# What comes before the name of a function where it is defined.
+const DEFINITION = '^\s*\%(\h\w*!\=\s\+\)*\%(def\|fu\%[nction]\)!\=\s\+'
+  .. '[[:alnum:]_:#.<>]*$'
+
 # The innermost call still open at byte "col" of line "lnum": the name of
 # the function, its line and column, the character in front of the name,
 # whether it is a method call ("x->F(" makes "x" the first argument) and
 # which argument the cursor is in.  null_dict when the cursor is not inside
-# a call.  "vim9_at" tells for each line whether Vim9 rules apply.
+# a call; the definition of a function is not one.  "vim9_at" tells for each
+# line whether Vim9 rules apply.
 export def CallAt(lines: list<string>, lnum: number, col: number,
     vim9_at: list<bool>): dict<any>
   var frames: list<dict<any>> = []
@@ -52,6 +57,9 @@ export def CallAt(lines: list<string>, lnum: number, col: number,
       if name != '' && name =~ '^\h'
         var name_col = frame.open - strlen(name)
         var before = strpart(line, 0, name_col)
+        if before =~ DEFINITION
+          return null_dict
+        endif
         return {
           name: name,
           line: frame.line,

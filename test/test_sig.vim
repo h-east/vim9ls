@@ -36,6 +36,26 @@ def g:Test_call()
   assert_equal(null_dict, sig.Call('# Fn(1, ', 8, true))
 enddef
 
+def g:Test_call_not_in_definition()
+  for line in ['def Func(', 'def! g:Func(a: number, ', 'export def Func(',
+      '  static def Func(', 'function Func(', 'fu! s:Func(a, ',
+      'function <SID>Func(', 'function dict.func(', 'silent! function Func(']
+    assert_equal(null_dict, sig.Call(line, strlen(line), true), line)
+  endfor
+  var over = ['Other(', ')', 'def Func(a: number,', '    b: string, ']
+  assert_equal(null_dict, sig.CallAt(over, 3, strlen(over[3]),
+    repeat([true], 4)))
+
+  # A default value can hold a call; "default", "defer" and "function(" do not
+  # start a definition.
+  for line in ['def Func(a = strlen(', 'def Func(a: number, b = strlen(',
+      'call strlen(', 'return default + strlen(', 'defer strlen(',
+      'function(strlen(']
+    assert_equal('strlen', sig.Call(line, strlen(line), true).name, line)
+  endfor
+  assert_equal('function', sig.Call('var F = function(', 17, true).name)
+enddef
+
 def g:Test_call_over_lines()
   var lines = [
     'echo matchstr(a,',
