@@ -366,6 +366,10 @@ export def Items(line: string, col: number,
       endif
     endfor
   endif
+  for symbol in Matching(symbols, prefix)
+    Add(symbol.name, SYMBOL_KINDS->get(symbol.kind, KIND_VARIABLE),
+      symbol.detail)
+  endfor
   # The variables of the server's own Vim are not the client's; only the
   # names the document uses are known.
   if prefix =~ '^[gsbwt]:'
@@ -376,10 +380,6 @@ export def Items(line: string, col: number,
       Add(v.name, KIND_VARIABLE)
     endfor
   endif
-  for symbol in Matching(symbols, prefix)
-    Add(symbol.name, SYMBOL_KINDS->get(symbol.kind, KIND_VARIABLE),
-      symbol.detail)
-  endfor
   for name in Completions(prefix, 'function')
     var fn = substitute(name, '($', '', '')
     if !BuiltinInfo(fn)->empty()

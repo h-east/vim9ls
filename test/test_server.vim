@@ -413,6 +413,31 @@ def g:Test_completion_fuzzy()
   assert_equal(['DarkRed'], Names(19))
 enddef
 
+# A name the script defines comes with what it is, one it only uses as a
+# variable.
+def g:Test_completion_scoped_function()
+  var lines = [
+    'function s:Foo(a, b)',
+    'endfunction',
+    'function g:Bar(c)',
+    'endfunction',
+    'let s:baz = 1',
+    'call s:Foo(s:used, 1)',
+    'call g:Bar(g:used)',
+    'echo s:',
+    'echo g:',
+  ]
+  helper.StartServer()
+  helper.Initialize()
+  helper.OpenDoc(lines)
+  var Items = (lnum: number) => helper.Request('textDocument/completion',
+    helper.Params(lnum, strlen(lines[lnum]))).result.items
+    ->mapnew((_, i) => [i.label, i.kind, i->get('detail', '')])
+  assert_equal([['s:Foo', 3, '(a, b)'], ['s:baz', 6, ''], ['s:used', 6, '']],
+    Items(7))
+  assert_equal([['g:Bar', 3, '(c)'], ['g:used', 6, '']], Items(8))
+enddef
+
 # In the argument of a command the client is asked to complete as Vim does
 # on the command line, when it takes that; an expression is completed here.
 def g:Test_completion_command_argument()

@@ -565,8 +565,10 @@ def Statement(st: dict<any>, lnum: number, text: string, col: number,
     var in_class = InKind(st, 'class') || InKind(st, 'enum')
     var kind = in_class ? KIND_FIELD
       : cmd == 'var' || cmd == 'let' ? KIND_VARIABLE : KIND_CONSTANT
+    # The ":" of a scope, "s:name", is not the one before a type.
     var detail = arg_text !~ ':' ? ''
-      : matchstr(arg_text, '^[^=:]*:\s*\zs[^=]*\ze\%(\s*=\|$\)')->trim()
+      : substitute(arg_text, '^[sgbwtl]:\ze\h', '', '')
+        ->matchstr('^[^=:]*:\s*\zs[^=]*\ze\%(\s*=\|$\)')->trim()
     var container = Container(st)
     for name in VariableNames(arg_text)
       if cmd == 'let'

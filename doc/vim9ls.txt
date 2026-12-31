@@ -136,8 +136,8 @@ the script that are in scope at the cursor.  Where a type goes: only types,
 those of Vim and those of the script.  Where a name is given, after "var",
 "for" or "def" or as a parameter: nothing.  After "&" and in a ":set"
 command: options.  At the start of a statement: Ex commands as well.  "v:"
-variables after "v:".  After "g:", "s:", "b:", "w:" or "t:": the variables of
-that scope the document uses.
+variables after "v:".  After "g:", "s:", "b:", "w:" or "t:": the names of that
+scope the script defines or uses.
 After a ".": the exported names of the imported script when the name before
 it is the alias of an import, the static members and constructors of a class
 or the values of an enum when it is their name, the object members when it is
