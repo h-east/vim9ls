@@ -89,6 +89,175 @@ export def InCommandArg(line: string, col: number): bool
     && index(['expression', 'function', 'var'], getcompletiontype(stmt)) < 0
 enddef
 
+const CLASS_KINDS = [parse.KIND_CLASS, parse.KIND_INTERFACE, parse.KIND_ENUM]
+const TYPE_KINDS = CLASS_KINDS + [parse.KIND_MODULE]
+
+# How far up the definition of a function may have started.
+const LOOKBACK = 32
+
+# What is written at the end of "text", which follows the "(" of a function
+# or the name of a declaring command: "name", "type" or "" for anything else.
+# "returns" is whether a type may follow the ")".
+def PlaceIn(text: string, returns: bool): string
+  var place = 'name'
+  var depth = 0
+  for c in text
+    if place == 'type' && c =~ '[(<\[{]' || place == '' && c =~ '[(\[{]'
+      depth += 1
+    elseif depth > 0
+      if c =~ (place == 'type' ? '[)>\]}]' : '[)\]}]')
+        depth -= 1
+      endif
+    elseif c == ')'
+      var rest = matchstr(text, ')\zs[^)]*$')
+      return returns && rest =~ '^\s*:' ? 'type' : ''
+    elseif c == ','
+      place = 'name'
+    elseif c == ':' && place == 'name'
+      place = 'type'
+    elseif c == '='
+      place = ''
+    endif
+  endfor
+  return place
+enddef
+
+# What is written at byte "col" of line "lnum": "name" for a name that is
+# being given, "type" for a type, "" for anything else.
+export def Place(lines: list<string>, lnum: number, col: number,
+    vim9: bool): string
+  # The code up to the cursor, with the strings left out.
+  def Code(line: string): string
+    return refs.CodeSpans(line, vim9).code
+      ->mapnew((_, s) => strpart(line, s[0], s[1] - s[0]))->join('""')
+  enddef
+  var before = strpart(lines[lnum], 0, col)
+  var spans = refs.CodeSpans(before, vim9).code
+  if spans->empty() || spans[-1][1] < strlen(before)
+    return ''
+  endif
+
+  # The command of the statement on "line" and what follows it.
+  def Command(line: string): list<string>
+    var rest = substitute(line, '^\s*\%(:\s*\)*', '', '')
+    while true
+      var m = matchlist(rest, '^\(\h\w*\)!\=\s\+\(.*\)$')
+      if m->empty()
+        return ['', '']
+      elseif !parse.IsModifier(m[1])
+        return [parse.CommandOf(m[1], vim9), m[2]]
+      endif
+      rest = m[2]
+    endwhile
+    return ['', '']
+  enddef
+
+  var code = Code(before)
+  var [cmd, rest] = Command(code)
+  if cmd == 'def' || cmd == 'function'
+    var open = stridx(rest, '(')
+    return open < 0 ? 'name' : PlaceIn(rest[open + 1 :], cmd == 'def')
+  elseif cmd == 'class' || cmd == 'interface' || cmd == 'enum'
+    return rest =~ '^\w*$' ? 'name' : ''
+  elseif cmd == 'type'
+    return rest =~ '^\w*$' ? 'name' : rest =~ '^\w\+\s*=' ? 'type' : ''
+  elseif cmd == 'var' || cmd == 'const' || cmd == 'final'
+    # After a "=" the commas are those of the value.
+    return rest =~ '=' ? '' : PlaceIn(substitute(rest, '^\[', '', ''), false)
+  elseif cmd == 'for'
+    return rest =~ '\sin\s' ? ''
+      : PlaceIn(substitute(rest, '^\[', '', ''), false)
+  endif
+
+  # The parameters of a function may go over lines.
+  for start in range(lnum - 1, max([0, lnum - LOOKBACK]), -1)
+    [cmd, rest] = Command(Code(lines[start]))
+    if cmd == 'def' || cmd == 'function'
+      var header = strpart(rest, stridx(rest, '(') + 1)
+      for at in range(start + 1, lnum - 1)
+        header ..= Code(lines[at])
+      endfor
+      return stridx(rest, '(') < 0 || parse.HeaderEnd(header, 1)[1] == 0 ? ''
+        : PlaceIn(header .. code, cmd == 'def')
+    endif
+  endfor
+  return ''
+enddef
+
+# The symbols that can be used by their name alone at line "lnum".  "added" is
+# how many lines longer the document is than when it was parsed: a block may
+# start or end that much away.  "shown" is whether the cursor is in what holds
+# "symbols", "members" whether that is a class.
+export def Visible(symbols: list<dict<any>>, lnum: number, added: number,
+    shown = true, members = false): list<dict<any>>
+  var first = lnum - min([0, added])
+  var last = lnum - max([0, added])
+  var out: list<dict<any>> = []
+  for s in symbols
+    if !s->has_key('scope_start') && s.name =~ '^[sgbwt]:'
+        || shown && (!members || s->get('static', false))
+        && s->get('scope_start', 0) <= first
+        && s->get('scope_end', last) >= last
+      add(out, s)
+    endif
+    var is_class = index(CLASS_KINDS, s.kind) >= 0
+    var is_block = is_class || s.kind == parse.KIND_FUNCTION
+      || s.kind == parse.KIND_METHOD
+    out += Visible(s.children, lnum, added,
+      shown && (!is_block || s.line <= first && s.end_line >= last), is_class)
+  endfor
+  return out
+enddef
+
+def IsConstructor(symbol: dict<any>): bool
+  return symbol.kind == parse.KIND_METHOD && symbol.name =~# '^new'
+enddef
+
+# The members of the class, interface or enum "owner" that go after its name.
+export def ClassMembers(owner: dict<any>): list<dict<any>>
+  var has_new = owner.kind == parse.KIND_CLASS && !owner->get('abstract', false)
+  var found = copy(owner.children)->filter((_, s) => s->get('static', false)
+    || s.kind == parse.KIND_ENUM_MEMBER || (has_new && IsConstructor(s)))
+  # Without a constructor of its own the class has a default one.
+  if has_new && owner.children->indexof((_, s) => IsConstructor(s)) < 0
+    add(found, {name: 'new', kind: parse.KIND_METHOD, detail: ''})
+  endif
+  return found
+enddef
+
+# The members of "owner" that go after an object of it.
+export def ObjectMembers(owner: dict<any>): list<dict<any>>
+  return copy(owner.children)->filter((_, s) => !s->get('static', false)
+    && s.kind != parse.KIND_ENUM_MEMBER && !IsConstructor(s))
+enddef
+
+# Whether "symbol", after a ".", fits the "place" that Place() gives.
+export def Fits(symbol: dict<any>, place: string): bool
+  return place == 'name' ? symbol.kind == parse.KIND_FIELD
+    : place == 'type' ? index(TYPE_KINDS, symbol.kind) >= 0 : true
+enddef
+
+const TYPES = ['any', 'blob', 'bool', 'channel', 'dict', 'float', 'func',
+  'job', 'list', 'number', 'object', 'string', 'tuple', 'void']
+
+# The completion items for a type: those of Vim, and the classes, interfaces,
+# enums, type aliases and imports in "symbols" and "lines".
+export def TypeItems(before: string, symbols: list<dict<any>>,
+    lines: list<string>): list<dict<any>>
+  # A type needs white space before it: "x: number".
+  if before =~ ':$'
+    return []
+  endif
+  var prefix = matchstr(before, '\w*$')
+  var aliases = matchstrlist(lines,
+    '^\s*\%(export\s\+\)\=type\s\+\zs\u\w*\ze\s*=')
+    ->mapnew((_, m) => ({name: m.text, kind: parse.KIND_CLASS, detail: ''}))
+  var own = copy(symbols)->filter((_, s) => index(TYPE_KINDS, s.kind) >= 0)
+  return Matching(TYPES->mapnew((_, t) => ({name: t})), prefix)
+    ->mapnew((_, t) => ({label: t.name, kind: KIND_KEYWORD}))
+    + ItemsOf(own + aliases, prefix)
+enddef
+
 # The symbols whose name "prefix" matches: its scope and autoload head, "g:"
 # or "foo#bar#", as they are, the rest the way |matchfuzzy()| does.  A name
 # with a ":" or "#" after that head matches only by its start: "g:var" for
@@ -153,7 +322,7 @@ def BuiltinInfo(name: string): dict<any>
 enddef
 
 # The completion items for the cursor at "col" in "line"; "symbols" is what
-# the script defines and "lines" is the text of the document.
+# can be used there and "lines" is the text of the document.
 export def Items(line: string, col: number,
     symbols: list<dict<any>>, lines: list<string>): list<dict<any>>
   var ctx = Context(line, col)
@@ -207,7 +376,7 @@ export def Items(line: string, col: number,
       Add(v.name, KIND_VARIABLE)
     endfor
   endif
-  for symbol in Matching(parse.AllSymbols(symbols), prefix)
+  for symbol in Matching(symbols, prefix)
     Add(symbol.name, SYMBOL_KINDS->get(symbol.kind, KIND_VARIABLE),
       symbol.detail)
   endfor
@@ -233,7 +402,7 @@ export def MethodItems(prefix: string,
     symbols: list<dict<any>>): list<dict<any>>
   var items: list<dict<any>> = []
   var seen: dict<bool> = {}
-  for s in Matching(parse.AllSymbols(symbols), prefix)
+  for s in Matching(symbols, prefix)
     if seen->has_key(s.name)
       continue
     endif

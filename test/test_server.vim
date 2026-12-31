@@ -596,7 +596,7 @@ def g:Test_completion_members()
   assert_equal(['Area', 'width'], Names(8, 16))
   assert_equal(['Area', 'width'], Names(12, 7))
   assert_equal(['Area', 'width'], Names(14, 7))
-  assert_equal(['Area', 'width'], Names(15, 11))
+  assert_equal(['new'], Names(15, 11))
   assert_equal(['Blue', 'Red'], Names(20, 11))
   assert_equal([], Names(21, 12))
 
@@ -608,6 +608,68 @@ def g:Test_completion_members()
     ->mapnew((_, i) => i.label)->sort()
   assert_equal(['Greet', 'greeting'], Triggered(3, 9))
   assert_equal([], Triggered(22, 7))
+enddef
+
+# Only the names that can be used at the cursor: by scope, after an object or
+# a class, types where a type goes, and none where a name is given.
+def g:Test_completion_usable()
+  var lines = [
+    'vim9script',
+    'var top = 1',
+    'class Shape',
+    '  static var made = 0',
+    '  var side: number',
+    '  var newest: number',
+    '  def new(this.)',
+    '  enddef',
+    '  static def Make(): Shape',
+    '    echo ',
+    '  enddef',
+    'endclass',
+    'type Num = number',
+    'def First(num_a: number)',
+    '  var loc_a = 1',
+    'enddef',
+    'def Second(num_b: number)',
+    '  if true',
+    '    var loc_c = 1',
+    '  endif',
+    '  var loc_b = 1',
+    '  echo ',
+    'enddef',
+    'var s: Shape',
+    'echo s.',
+    'echo Shape.',
+    'var x: ',
+    'var x',
+    'def F(a: number, b: s',
+  ]
+  helper.StartServer()
+  helper.Initialize()
+  helper.OpenDoc(lines)
+  var own = ['top', 'made', 'side', 'newest', 'new', 'Make', 'First', 'num_a', 'loc_a',
+    'Second', 'num_b', 'loc_b', 'loc_c', 's', 'Shape', 'Num']
+  # What is offered of the names of the script.
+  var Own = (lnum: number) => Labels(helper.Request('textDocument/completion',
+    helper.Params(lnum, strlen(lines[lnum]->trim(')', 2)))).result.items)
+    ->filter((_, l) => own->index(l) >= 0)->sort()
+  assert_equal(['newest', 'side'], Own(6))
+  assert_equal(['First', 'Make', 'Second', 'Shape', 'made', 's', 'top'], Own(9))
+  assert_equal(['First', 'Second', 'Shape', 'loc_b', 'num_b', 's', 'top'],
+    Own(21))
+  assert_equal(['newest', 'side'], Own(24))
+  assert_equal(['Make', 'made', 'new'], Own(25))
+  assert_equal(['Num', 'Shape'], Own(26))
+  assert_equal([], Own(27))
+  assert_equal('string', helper.Request('textDocument/completion',
+    helper.Params(28, strlen(lines[28]))).result.items[0].label)
+
+  # Lines put in since the last parse do not hide the names of the function.
+  var more = lines[: 20] + repeat(['  '], 5) + lines[21 :]
+  helper.ChangeDoc(more)
+  lines = more
+  assert_equal(['First', 'Second', 'Shape', 'loc_b', 'num_b', 's', 'top'],
+    Own(26))
 enddef
 
 def g:Test_document_symbol()

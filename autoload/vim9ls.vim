@@ -29,7 +29,7 @@ import autoload './vim9ls/selection.vim'
 import autoload './vim9ls/unused.vim'
 import autoload './vim9ls/cache.vim'
 
-export const VERSION = '0.1.059'
+export const VERSION = '0.1.060'
 
 const SCRIPT = expand('<sfile>:p')
 
@@ -150,6 +150,7 @@ enddef
 def Parsed(d: dict<any>, fresh = true): dict<any>
   if d.parsed == null_dict || (fresh && d.stale)
     d.parsed = parse.Parse(d.lines)
+    d.parsed_lines = len(d.lines)
     d.stale = false
   endif
   return d.parsed
@@ -767,11 +768,18 @@ def Completion(params: dict<any>): any
   endif
   var ctx = complete.Context(w.line, w.col)
   var trigger = params->get('context', {})->get('triggerCharacter', '')
+  var place = complete.Place(w.doc.lines, w.lnum, w.col,
+    parse.InVim9At(w.parsed, w.lnum))
+  var visible = complete.Visible(w.parsed.symbols, w.lnum,
+    len(w.doc.lines) - w.doc.parsed_lines)
   var items: list<dict<any>>
   if ctx.owner != ''
-    items = complete.ItemsOf(Members(w, ctx.owner), ctx.prefix)
+    items = complete.ItemsOf(Members(w, ctx.owner)
+      ->copy()->filter((_, s) => complete.Fits(s, place)), ctx.prefix)
   elseif trigger == '.'
     # That is there for the members of a name; "a . b" and "1.5" have none.
+    return {isIncomplete: false, items: []}
+  elseif place == 'name'
     return {isIncomplete: false, items: []}
   elseif ctx.prefix =~ '#'
     items = AutoloadItems(w, ctx.prefix)
@@ -780,13 +788,16 @@ def Completion(params: dict<any>): any
       ? {isIncomplete: false, items: [], cmdlineCompletion: true}
       : {isIncomplete: false, items: []}
   elseif ctx.method
-    items = complete.MethodItems(ctx.prefix, w.parsed.symbols)
+    items = complete.MethodItems(ctx.prefix, visible)
   elseif !ctx.option && index(['=', ',', ' ', '>'], trigger) >= 0
     # Those are there for the argument of a command and for "->"; elsewhere
     # in an expression the menu would hold every name there is.
     return {isIncomplete: false, items: []}
+  elseif place == 'type'
+    items = complete.TypeItems(strpart(w.line, 0, w.col), visible,
+      w.doc.lines)
   else
-    items = complete.Items(w.line, w.col, w.parsed.symbols, w.doc.lines)
+    items = complete.Items(w.line, w.col, visible, w.doc.lines)
     # A name with its scope, "v:version" or "s:Func", is the whole prefix; an
     # option name after "&l:" is not.
     ReplacePrefix(copy(items)->filter((_, item) => item.label =~ ':'), w,
@@ -840,7 +851,7 @@ def Members(w: dict<any>, owner: string): list<dict<any>>
     for s in parsed.symbols
       if s.kind == parse.KIND_CLASS && s.line <= w.lnum
           && w.lnum <= s.end_line
-        return s.children
+        return complete.ObjectMembers(s)
       endif
     endfor
     return []
@@ -866,13 +877,13 @@ def Members(w: dict<any>, owner: string): list<dict<any>>
   endif
   if found.kind == parse.KIND_CLASS || found.kind == parse.KIND_ENUM
       || found.kind == parse.KIND_INTERFACE
-    return found.children
+    return complete.ClassMembers(found)
   endif
   # A variable: the class it is declared with, or made with "Class.new()".
   var type = found.detail =~ '^\h\w*$' ? found.detail
     : matchstr(w.doc.lines[found.line], '=\s*\zs\h\w*\ze\.new\w*(')
   var cls = type == '' ? null_dict : TopLevel(parsed, type)
-  return cls == null_dict ? [] : cls.children
+  return cls == null_dict ? [] : complete.ObjectMembers(cls)
 enddef
 
 # What the autoload name "prefix", "foo#bar#Fu" for one, can complete to: the
