@@ -94,6 +94,18 @@ def g:Test_unused_parameters()
     endclass
     function Legacy(z)
     endfunction
+    def Rest(...rest: list<any>)
+    enddef
+    def UsedRest(...rest: list<any>)
+      echo rest
+    enddef
+    def NamedRest(..._rest: list<any>)
+    enddef
+    class D
+      var x: number
+      def new(this.x, ...more: list<any>)
+      enddef
+    endclass
   END
   assert_equal([
     [1, 'Unused parameter: unused'],
@@ -102,6 +114,8 @@ def g:Test_unused_parameters()
     [5, 'Unused parameter: e'],
     [5, 'Unused parameter: f'],
     [18, 'Unused parameter: y'],
+    [23, 'Unused parameter: rest'],
+    [32, 'Unused parameter: more'],
   ], Unused(lines))
 enddef
 
@@ -118,6 +132,8 @@ enddef
 def g:Test_unused_parameter_fix()
   assert_equal(['_a', '_b', '_c'], Fixes(['vim9script',
     'def F(a: number, b = 1,', '    c: string = "")', 'enddef']))
+  assert_equal(['_rest'], Fixes(['vim9script',
+    'def F(...rest: list<any>)', 'enddef']))
   # The same name in another function does not matter.
   assert_equal(['_a'], Fixes(['vim9script', 'def F(a: number)', 'enddef',
     'def G(_a: number)', 'enddef']))

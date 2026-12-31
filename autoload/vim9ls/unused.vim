@@ -96,8 +96,8 @@ export def Unused(parsed: dict<any>, lines: list<string>): list<dict<any>>
       if index(VARIABLE_KINDS, s.kind) < 0 || s.name == '_'
           || (param && s.name[0] == '_')
           || (!param && !s->has_key('scope_start'))
-          || (param && (s.name == 'this' || (s.name_col > 0
-            && strpart(lines[s.line], s.name_col - 1, 1) == '.')))
+          || (param && (s.name == 'this'
+            || strpart(lines[s.line], 0, s.name_col) =~ '\<this\.$'))
           || Used(s, f)
         continue
       endif
