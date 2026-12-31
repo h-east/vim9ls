@@ -92,7 +92,7 @@ See `:help vim9ls` for the details.
   defines; after a `.` the exported names of an import, the members of a
   class or the functions of a Dictionary, after `foo#bar#` the autoload
   functions of that file, after `g:`, `s:`, `b:`, `w:` or `t:` the
-  variables of that scope the document uses.
+  names of that scope the script defines or uses.
   The argument of a command that takes no expression is left to a client
   that declares `cmdlineCompletion` in its experimental capabilities, to
   complete the way `i_CTRL-X_CTRL-V` does; lsp.vim does that.

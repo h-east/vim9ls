@@ -140,11 +140,13 @@ variables after "v:".  After "g:", "s:", "b:", "w:" or "t:": the names of that
 scope the script defines or uses.
 After a ".": the exported names of the imported script when the name before
 it is the alias of an import, the static members and constructors of a class
-or the values of an enum when it is their name, the object members when it is
-"this" or a variable declared with a class or made with "Class.new()", and the
-functions defined as "function s:obj.Method()" after "s:obj."; "." brings the
-menu on there and gives nothing elsewhere.  After "foo#bar#": the functions of
-autoload/foo/bar.vim and the files below it as "foo#bar#name#".
+or the values of an enum when it is their name, the object members, those of
+the classes it extends as well, when it is "this" or a variable declared with
+a class or made with "Class.new()", and the functions defined as "function
+s:obj.Method()" after "s:obj."; the class may be one of an imported script.
+"." brings the menu on there and gives nothing elsewhere.  After "foo#bar#":
+the functions of autoload/foo/bar.vim and the files below it as
+"foo#bar#name#".
 After "->": the builtin functions that can be called as a |method|, the
 functions of the script that take an argument, and the Funcref variables of
 the script; ">" brings the menu on there and gives nothing elsewhere.  A
@@ -249,9 +251,12 @@ For the names the script defines: functions, variables and parameters, classes
 and their members, enum values, imports and user commands.  A name is looked
 up from where it is used: the innermost function that declares it wins, so a
 local hides a script variable of the same name.  A member counts only after a
-".", and a function named in a string ("function('Name')") counts as a use; a
-variable named in a string does not.  On the line that declares a name, with
-a type after it or not, a member as well, the name itself is found, so all of
+".", and is that of the class, interface or enum the name before the "."
+stands for or is declared with, or of one it extends.  When that is not known,
+as after "GetBox().", the member is found if just one class of the script has
+it.  A function named in a string ("function('Name')") counts as a use; a
+variable named in a string does not.  On the line that declares a name, with a
+type after it or not, a member as well, the name itself is found, so all of
 these work from there too.
 Under Vim9 rules "s:Name" and "Name" are the same script-local name; in legacy
 script they are two different functions.

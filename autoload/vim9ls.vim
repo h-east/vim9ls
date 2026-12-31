@@ -29,7 +29,7 @@ import autoload './vim9ls/selection.vim'
 import autoload './vim9ls/unused.vim'
 import autoload './vim9ls/cache.vim'
 
-export const VERSION = '0.1.062'
+export const VERSION = '0.1.063'
 
 const SCRIPT = expand('<sfile>:p')
 
@@ -842,48 +842,29 @@ def Exported(script: dict<any>): list<dict<any>>
 enddef
 
 # What can follow "owner." at line "w.lnum": the functions defined in a
-# Dictionary as "function s:obj.Method()", the exported names of an
-# imported script, the members of a class or an enum named, of the class
-# of a variable, or of the class "this" is in.
+# Dictionary as "function s:obj.Method()", or the members of what OwnerOf()
+# finds.
 def Members(w: dict<any>, owner: string): list<dict<any>>
-  var parsed = w.parsed
-  if owner == 'this'
-    for s in parsed.symbols
-      if s.kind == parse.KIND_CLASS && s.line <= w.lnum
-          && w.lnum <= s.end_line
-        return complete.ObjectMembers(s)
-      endif
-    endfor
-    return []
-  endif
   var dot = owner .. '.'
-  var funcs = parse.AllSymbols(parsed.symbols)
+  var funcs = parse.AllSymbols(w.parsed.symbols)
     ->filter((_, s) => strpart(s.name, 0, strlen(dot)) == dot)
     ->mapnew((_, s) => extend(copy(s), {name: strpart(s.name, strlen(dot))}))
   if !funcs->empty()
     return funcs
   endif
-  var token = {text: owner, col: 0, end: strlen(owner), prev: ' ',
-    in_string: false}
-  var found = refs.Resolve(parsed, token, w.lnum)
-  if found == null_dict
-    return []
+  var found = OwnerOf(ScriptOf(w), w.lnum, owner)
+  if found.is == OWNER_IMPORT
+    return Exported(found.type)
+  elseif found.is == OWNER_CLASS
+    return complete.ClassMembers(found.type.symbol)
+  elseif found.is == OWNER_OBJECT
+    var members: list<dict<any>> = []
+    for type in [found.type] + Ancestors(found.type)
+      members += complete.ObjectMembers(type.symbol)
+    endfor
+    return members
   endif
-  if found.kind == parse.KIND_MODULE
-    var file = refs.ImportFile(w.path, found.detail,
-      found->get('autoload', false))
-    var script = file == '' ? null_dict : ScriptAt(file)
-    return script == null_dict ? [] : Exported(script)
-  endif
-  if found.kind == parse.KIND_CLASS || found.kind == parse.KIND_ENUM
-      || found.kind == parse.KIND_INTERFACE
-    return complete.ClassMembers(found)
-  endif
-  # A variable: the class it is declared with, or made with "Class.new()".
-  var type = found.detail =~ '^\h\w*$' ? found.detail
-    : matchstr(w.doc.lines[found.line], '=\s*\zs\h\w*\ze\.new\w*(')
-  var cls = type == '' ? null_dict : TopLevel(parsed, type)
-  return cls == null_dict ? [] : complete.ObjectMembers(cls)
+  return []
 enddef
 
 # What the autoload name "prefix", "foo#bar#Fu" for one, can complete to: the
@@ -1033,6 +1014,166 @@ def TokenWhere(params: dict<any>): dict<any>
   return w
 enddef
 
+# The script the document at "w" holds, the way ScriptAt() gives one.
+def ScriptOf(w: dict<any>): dict<any>
+  return {path: w.path, uri: w.uri, lines: w.doc.lines, parsed: w.parsed}
+enddef
+
+# The kinds of symbol that are a type of their own.
+const TYPE_KINDS = [parse.KIND_CLASS, parse.KIND_INTERFACE, parse.KIND_ENUM]
+
+# What the name in front of a "." stands for.
+const OWNER_UNKNOWN = 0
+const OWNER_OTHER = 1		# has no members a script defines
+const OWNER_IMPORT = 2
+const OWNER_CLASS = 3
+const OWNER_OBJECT = 4
+
+# What "owner", names joined by dots, stands for at line "lnum" of "script":
+# "is" is one of the above, "type" the script of an import, or the script of
+# a class, an interface or an enum with its "symbol".
+def OwnerOf(script: dict<any>, lnum: number, owner: string): dict<any>
+  var chain = split(owner, '\.', true)
+  var found: dict<any> = {is: OWNER_UNKNOWN}
+  if chain[0] == 'this' || chain[0] == 'super'
+    var around = TypeAround(script, lnum)
+    if around != null_dict && chain[0] == 'super'
+      around = Ancestors(around)->get(0, null_dict)
+    endif
+    if around != null_dict
+      found = {is: OWNER_OBJECT, type: around}
+    endif
+  elseif chain[0] != ''
+    var first = refs.Resolve(script.parsed, {text: chain[0], prev: ' ',
+      in_string: false}, lnum)
+    if first != null_dict
+      found = OwnerFrom(extendnew(script, {symbol: first}))
+    endif
+  endif
+  for name in chain[1 :]
+    if found.is <= OWNER_OTHER
+      break
+    endif
+    var member = MemberOf(found, name)
+    found = member == null_dict ? {is: OWNER_UNKNOWN} : OwnerFrom(member)
+  endfor
+  return found
+enddef
+
+# OwnerOf() for the name "hit" defines.
+def OwnerFrom(hit: dict<any>): dict<any>
+  var s = hit.symbol
+  if s.kind == parse.KIND_MODULE
+    var file = refs.ImportFile(hit.path, s.detail, s->get('autoload', false))
+    var script = file == '' ? null_dict : ScriptAt(file)
+    return script == null_dict ? {is: OWNER_UNKNOWN}
+      : {is: OWNER_IMPORT, type: extendnew(script, {path: file})}
+  elseif index(TYPE_KINDS, s.kind) >= 0
+    return {is: OWNER_CLASS, type: hit}
+  elseif s.kind == parse.KIND_ENUM_MEMBER
+    return {is: OWNER_OBJECT, type: extendnew(hit,
+      {symbol: Enclosing(hit.parsed.symbols, s)})}
+  elseif s.kind == parse.KIND_FUNCTION || s.kind == parse.KIND_METHOD
+    return {is: OWNER_OTHER}
+  endif
+  var type = hints.VariableType(hit.parsed, hit.lines, s)
+  var m = matchlist(type, '^\%(object<\)\=\(\%(\h\w*\.\)\=\u\w*\)>\=$')
+  if m->empty()
+    return {is: type == '' || type =~ '^\%(any$\|object\)' ? OWNER_UNKNOWN
+      : OWNER_OTHER}
+  endif
+  var [alias, name] = TypeName(m[1])
+  var class = ResolveType(hit, alias, name)
+  return class == null_dict ? {is: OWNER_UNKNOWN}
+    : {is: OWNER_OBJECT, type: class}
+enddef
+
+# The class, interface or enum around line "lnum" of "script".
+def TypeAround(script: dict<any>, lnum: number): dict<any>
+  for s in script.parsed.symbols
+    if index(TYPE_KINDS, s.kind) >= 0 && s.line <= lnum && lnum <= s.end_line
+      return extendnew(script, {symbol: s})
+    endif
+  endfor
+  return null_dict
+enddef
+
+# What the type "hit" extends and implements, in the order its header names
+# them.  A name that leads nowhere is left out.
+def Parents(hit: dict<any>): list<dict<any>>
+  var out: list<dict<any>> = []
+  for part in split(hit.symbol.detail, '\%(\<\%(extends\|implements\)\>\|,\)')
+    var [alias, name] = TypeName(part)
+    var above = name == '' ? null_dict : ResolveType(hit, alias, name)
+    if above != null_dict
+      add(out, above)
+    endif
+  endfor
+  return out
+enddef
+
+# Parents(), theirs and so on, the nearest first.
+def Ancestors(hit: dict<any>): list<dict<any>>
+  var out: list<dict<any>> = []
+  var seen = {[SymbolKey(hit)]: true}
+  var next = Parents(hit)
+  while !next->empty()
+    var above = remove(next, 0)
+    if !seen->has_key(SymbolKey(above))
+      seen[SymbolKey(above)] = true
+      add(out, above)
+      next += Parents(above)
+    endif
+  endwhile
+  return out
+enddef
+
+# Tells the symbol of "hit" from any other in any script.
+def SymbolKey(hit: dict<any>): string
+  return $'{hit.uri}:{hit.symbol.line}:{hit.symbol.name_col}'
+enddef
+
+# What defines "name" after a "." that follows "owner", see OwnerOf(): its
+# script with the symbol, or null_dict.
+def MemberOf(owner: dict<any>, name: string): dict<any>
+  if owner.is == OWNER_IMPORT
+    var target = TopLevel(owner.type.parsed, name)
+    return target == null_dict ? null_dict
+      : extendnew(owner.type, {symbol: target})
+  endif
+  var types = [owner.type]
+    + (owner.is == OWNER_OBJECT ? Ancestors(owner.type) : [])
+  for type in types
+    for s in type.symbol.children
+      if s.name == name
+        return extendnew(type, {symbol: s})
+      endif
+    endfor
+  endfor
+  return null_dict
+enddef
+
+# Lookup() for a "token" after a ".".  When what is in front of it is not
+# known, the name counts if just one class in the script has it.
+def LookupMember(script: dict<any>, lnum: number, line: string,
+    token: dict<any>): dict<any>
+  var owner = OwnerOf(script, lnum,
+    refs.OwnerIn(strpart(line, 0, token.col - 1)))
+  if owner.is == OWNER_OTHER
+    return null_dict
+  elseif owner.is != OWNER_UNKNOWN
+    return MemberOf(owner, token.text)
+  endif
+  var found: list<dict<any>> = []
+  for s in script.parsed.symbols
+    if index(TYPE_KINDS, s.kind) >= 0
+      found += s.children->copy()->filter((_, c) => c.name == token.text)
+    endif
+  endfor
+  return len(found) != 1 ? null_dict
+    : extendnew(script, {symbol: found[0]})
+enddef
+
 # What defines the token at "w": the symbol and the script it is in, as
 # {path, uri, lines, parsed, symbol}.  null_dict when nothing does.
 def Lookup(w: dict<any>, token: dict<any>): dict<any>
@@ -1046,20 +1187,8 @@ def Lookup(w: dict<any>, token: dict<any>): dict<any>
       symbol: declared}
   endif
 
-  # "alias.Name": a name from an imported script.
-  if token.prev == '.' && token.col >= 2
-    var alias = matchstr(strpart(w.line, 0, token.col - 1),
-      refs.NAME .. '\+$')
-    var imported = TopLevel(parsed, alias)
-    if imported != null_dict && imported.kind == parse.KIND_MODULE
-      var file = refs.ImportFile(w.path, imported.detail,
-        imported->get('autoload', false))
-      var script = file == '' ? null_dict : ScriptAt(file)
-      var target = script == null_dict ? null_dict
-        : TopLevel(script.parsed, token.text)
-      return target == null_dict ? null_dict
-        : extend({path: file, symbol: target}, script)
-    endif
+  if token.prev == '.'
+    return LookupMember(ScriptOf(w), w.lnum, w.line, token)
   endif
 
   var found = refs.Resolve(parsed, token, w.lnum)
@@ -1231,9 +1360,6 @@ def Definition(params: dict<any>): any
   return [Location(hit.uri, hit.lines, hit.symbol)]
 enddef
 
-# The kinds of symbol that are a type of their own.
-const TYPE_KINDS = [parse.KIND_CLASS, parse.KIND_INTERFACE, parse.KIND_ENUM]
-
 # The name of the type "type" that a script may define, with the alias of
 # the import it comes from: "Shape" of "list<Shape>", "lib" and "Shape" of
 # "dict<lib.Shape>".  A type of Vim's own starts with a lower case letter.
@@ -1260,6 +1386,7 @@ def ResolveType(from: dict<any>, alias: string, name: string): dict<any>
     if script == null_dict
       return null_dict
     endif
+    script = extendnew(script, {path: file})
   endif
   var target = TopLevel(script.parsed, name)
   if target == null_dict || index(TYPE_KINDS, target.kind) < 0
@@ -1455,25 +1582,14 @@ def PrepareTypeHierarchy(params: dict<any>): any
   return [TypeItem(hit, hit.symbol)]
 enddef
 
-# What the type of the item extends and implements, in the order its header
-# names them.  A name that leads nowhere is left out.
+# The Parents() of the type the item stands for.
 def Supertypes(params: dict<any>): any
   var hit = TypeFromItem(params->get('item', null))
   if hit == null_dict
     return v:null
   endif
-  var out: list<dict<any>> = []
-  for name in split(hit.symbol.detail, '\%(\<\%(extends\|implements\)\>\|,\)')
-    var [alias, plain] = TypeName(name)
-    if plain == ''
-      continue
-    endif
-    var above = ResolveType(hit, alias, plain)
-    if above != null_dict
-      out->add(TypeItem(above, above.symbol))
-    endif
-  endfor
-  return out->empty() ? v:null : out
+  var above = Parents(hit)->mapnew((_, p) => TypeItem(p, p.symbol))
+  return above->empty() ? v:null : above
 enddef
 
 # The subtypes of the item, as items of their own.

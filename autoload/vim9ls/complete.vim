@@ -32,8 +32,8 @@ const SYMBOL_KINDS = {
 }
 
 # Where the cursor is in "line", as far as completion cares: the word being
-# typed, whether an option is expected, whether a command is, and the name
-# before a "." when the word is a member of it.
+# typed, whether an option is expected, whether a command is, and what is
+# before a "." when the word follows one, see refs.OwnerIn().
 export def Context(line: string, col: number): dict<any>
   var before = strpart(line, 0, col)
   var prefix = matchstr(before, '[[:alnum:]_:#]*$')
@@ -48,7 +48,7 @@ export def Context(line: string, col: number): dict<any>
       || head =~ statement
         .. '\%(se\%[tlocal]\|setg\%[lobal]\)\s\+\%(\S\+\s\+\)*$',
     command: head =~ '^\s*\%(:\s*\)*$',
-    owner: matchstr(head, '\%(\<[gsbwtl]:\)\=\h\w*\ze\.$'),
+    owner: head =~ '\.$' ? refs.OwnerIn(head[: -2]) : '',
     method: head =~ '->$',
   }
 enddef

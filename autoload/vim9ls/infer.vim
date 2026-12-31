@@ -395,8 +395,11 @@ def Postfix(st: dict<any>): string
         st.i += 1
         Arguments(st, ')')
         # "Class.new()" builds an object; another method is not known here.
-        t = member == 'new' && t =~ '^([A-Z]' ? 'object<' .. t[1 :] .. '>'
-          : 'any'
+        t = member =~# '^new' && t =~# '^(\%(\h\w*\.\)\=\u\w*$'
+          ? 'object<' .. t[1 :] .. '>' : 'any'
+      elseif t =~ '^(\h\w*$' && member =~# '^\u' && IsOp(st, '.')
+        # A class of an imported script, "alias.Class.new()".
+        t ..= '.' .. member
       else
         t = t =~ '^dict<' ? Member(t) : 'any'
       endif

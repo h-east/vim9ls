@@ -286,6 +286,14 @@ export def Resolve(parsed: dict<any>, token: dict<any>,
     parsed.vim9 || parse.InVim9At(parsed, lnum))
 enddef
 
+# The names joined by dots that "text" ends with, "this.box" for one: what the
+# name after the next "." is a member of.  It starts with a "." when what is in
+# front of it is not a name, "F().box".
+export def OwnerIn(text: string): string
+  return matchstr(text, '\%(\<[gsbwtl]:\)\=[[:alnum:]_.]*$')
+    ->substitute('^.*\.\.', '', '')
+enddef
+
 # The token at byte "col" in "line", or the one just before it.
 export def TokenAt(line: string, col: number, vim9: bool): dict<any>
   for token in Tokens(line, vim9)

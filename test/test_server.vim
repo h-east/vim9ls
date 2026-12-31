@@ -635,6 +635,94 @@ def g:Test_completion_members()
   assert_equal([], Triggered(22, 7))
 enddef
 
+# What a name before a "." stands for decides which member the one after it
+# is, in this script or an imported one.
+def g:Test_member_owner()
+  var root = helper.HERE .. '/Xproj'
+  mkdir(root .. '/autoload', 'pR')
+  mkdir(root .. '/plugin', 'p')
+  var lib = root .. '/autoload/xshape.vim'
+  writefile([
+    'vim9script',
+    'export interface HasArea',
+    '  def Area(): number',
+    'endinterface',
+    'export class Base',
+    '  var id: number',
+    'endclass',
+    'export class Box extends Base implements HasArea',
+    '  var w: number',
+    '  static var made = 0',
+    '  def newWide(this.w)',
+    '  enddef',
+    '  def Area(): number',
+    '    return this.w + this.id',
+    '  enddef',
+    'endclass',
+    'export enum Color',
+    '  Red',
+    'endenum',
+  ], lib)
+  var lines = [
+    'vim9script',
+    "import autoload 'xshape.vim' as shape",
+    'class First',
+    '  def Go()',
+    '  enddef',
+    'endclass',
+    'class Second',
+    '  var box: shape.Box',
+    '  def Go()',
+    '    this.box.Area()',
+    '  enddef',
+    'endclass',
+    'var s = Second.new()',
+    's.Go()',
+    'var b = shape.Box.newWide(2)',
+    'echo b.Area() b.id',
+    'echo shape.Box.made shape.Color.Red',
+    'var d: dict<any> = {}',
+    'echo d.Area Get().Go() Get().Area()',
+    'echo b.',
+    'echo shape.Box.',
+    'echo shape.Color.',
+    'echo s.box.',
+    'echo Get().box.',
+  ]
+  var main = root .. '/plugin/xmain.vim'
+  var uri = util.PathToUri(main)
+  helper.StartServer()
+  helper.Initialize()
+  helper.OpenDoc(lines, uri)
+
+  # The script and the line the definition is on, for each use of a name.
+  var Def = (lnum: number, use: string): list<any> => {
+    var result = helper.Request('textDocument/definition', helper.Params(lnum,
+      stridx(lines[lnum], use) + strridx(use, '.') + 1, uri)).result
+    return result == null ? []
+      : [result[0].uri == uri ? 'main' : 'lib', result[0].range.start.line]
+  }
+  assert_equal(['main', 8], Def(13, 's.Go'))
+  assert_equal(['lib', 12], Def(9, 'this.box.Area'))
+  assert_equal(['lib', 12], Def(15, 'b.Area'))
+  assert_equal(['lib', 5], Def(15, 'b.id'))
+  assert_equal(['lib', 9], Def(16, 'shape.Box.made'))
+  assert_equal(['lib', 17], Def(16, 'shape.Color.Red'))
+  assert_equal([], Def(18, 'd.Area'))
+  # Two classes have a "Go", none here has an "Area".
+  assert_equal([], Def(18, 'Get().Go'))
+  assert_equal([], Def(18, 'Get().Area'))
+
+  var Names = (lnum: number) => Labels(helper.Request(
+    'textDocument/completion', helper.Params(lnum, strlen(lines[lnum]), uri))
+    .result.items)->sort()
+  assert_equal(['Area', 'id', 'w'], Names(19))
+  assert_equal(['made', 'newWide'], Names(20))
+  assert_equal(['Red'], Names(21))
+  assert_equal(['Area', 'id', 'w'], Names(22))
+  assert_equal([], Names(23))
+enddef
+
 # Only the names that can be used at the cursor: by scope, after an object or
 # a class, types where a type goes, and none where a name is given.
 def g:Test_completion_usable()
