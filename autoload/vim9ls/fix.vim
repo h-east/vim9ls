@@ -1,6 +1,6 @@
 vim9script
 
-# vim9ls - quick fixes for the diagnostics
+# vim9ls - code actions for the diagnostics
 # Maintainer: Hirohito Higashi <h.east.727@gmail.com>
 
 import autoload './util.vim'
@@ -98,9 +98,9 @@ def CanUnderscore(parsed: dict<any>, lines: list<string>, lnum: number,
   return true
 enddef
 
-# The quick fixes for "diagnostics", the ones the client sends along, of the
-# document at "uri", as LSP CodeAction items.  What a fix needs is in the
-# "data" of a diagnostic, see diag.FixData(); one without it has no fix.
+# The code actions for "diagnostics", the ones the client sends along, of the
+# document at "uri".  What a fix needs is in the "data" of a diagnostic, see
+# diag.FixData(); one without it has no fix.
 export def Actions(parsed: dict<any>, lines: list<string>, uri: string,
     diagnostics: list<any>, encoding: string): list<dict<any>>
   var out: list<dict<any>> = []

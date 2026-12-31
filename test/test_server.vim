@@ -1213,7 +1213,6 @@ def g:Test_workspace_symbol()
   assert_equal(uri, found[0].location.uri)
 enddef
 
-# A quick fix for each of the three things the parser reports.
 def g:Test_inlay_hint()
   helper.StartServer()
   helper.Initialize()
@@ -1250,8 +1249,8 @@ def g:Test_inlay_hint()
   assert_equal([], Ask(2, 3))
 enddef
 
-# A parameter that is not used can be named "_"; a variable that is not used
-# has no fix, taking its declaration away may drop what its value does.
+# A parameter that is not used can get a "_" in front; a variable that is not
+# used has no fix, taking its declaration away may drop what its value does.
 def g:Test_code_action_unused_parameter()
   helper.StartServer()
   helper.Initialize()
@@ -1277,6 +1276,7 @@ def g:Test_code_action_unused_parameter()
       end: {line: 3, character: 0}}, context: {diagnostics: published}}).result)
 enddef
 
+# A code action for each of the three things the parser reports.
 def g:Test_code_action()
   helper.StartServer()
   helper.Initialize()

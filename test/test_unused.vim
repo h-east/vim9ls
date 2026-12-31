@@ -105,7 +105,7 @@ def g:Test_unused_parameters()
   ], Unused(lines))
 enddef
 
-# What the quick fixes for the unused parameters in "lines" put in.
+# What the code actions for the unused parameters in "lines" put in.
 def Fixes(lines: list<string>): list<string>
   var parsed = parse.Parse(lines)
   var found = unused.Unused(parsed, lines)

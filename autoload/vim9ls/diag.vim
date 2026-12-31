@@ -5,7 +5,7 @@ vim9script
 
 import autoload './util.vim'
 
-# What a quick fix needs of the diagnostic "message" on "line", kept in its
+# What a code action needs of the diagnostic "message" on "line", kept in its
 # "data" for textDocument/codeAction; null_dict when there is no fix.  "col"
 # is where the parser found the command, -1 for what Vim reported.
 export def FixData(message: string, line: string, col: number): dict<any>
