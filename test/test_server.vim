@@ -1415,6 +1415,30 @@ def g:Test_workspace_symbol()
   assert_equal(uri, found[0].location.uri)
 enddef
 
+# Sorted by path, the three scripts would come the other way around.
+def g:Test_workspace_symbol_order()
+  var early = helper.HERE .. '/Xearly'
+  var root = helper.HERE .. '/Xproj'
+  mkdir(early .. '/autoload', 'pR')
+  mkdir(root .. '/autoload', 'pR')
+  writefile(['vim9script'] + range(256)
+    ->mapnew((_, n) => $'export const XORDER_{n} = {n}'),
+    early .. '/autoload/xmany.vim')
+  writefile(['vim9script', 'export const XORDER_PLUGIN = 1'],
+    root .. '/autoload/xlib.vim')
+  helper.StartServer([v:progpath, '--clean', '--cmd',
+    'set runtimepath+=' .. fnameescape(early), '--stdio-channel', '-S',
+    helper.SERVER])
+  helper.Initialize()
+  helper.OpenDoc(['vim9script', 'const XORDER_OPEN = 1'],
+    util.PathToUri(root .. '/plugin/xmain.vim'))
+
+  var found = helper.Request('workspace/symbol', {query: 'xorder'}).result
+  assert_equal(256, len(found))
+  assert_equal(['XORDER_OPEN', 'XORDER_PLUGIN', 'XORDER_0'],
+    found[: 2]->mapnew((_, s) => s.name))
+enddef
+
 def g:Test_inlay_hint()
   helper.StartServer()
   helper.Initialize()

@@ -29,7 +29,7 @@ import autoload './vim9ls/selection.vim'
 import autoload './vim9ls/unused.vim'
 import autoload './vim9ls/cache.vim'
 
-export const VERSION = '0.1.066'
+export const VERSION = '0.1.067'
 
 const SCRIPT = expand('<sfile>:p')
 
@@ -1309,21 +1309,30 @@ enddef
 const WORKSPACE_LIMIT = 256
 
 # The scripts a workspace search reads: the open documents, the plugin each
-# one belongs to, and the autoload and plugin files on 'runtimepath'.
+# one belongs to, and the autoload and plugin files on 'runtimepath'.  They
+# are in this order because a search stops at WORKSPACE_LIMIT.
 def WorkspaceFiles(): list<string>
-  var paths: list<string> = []
-  for uri in keys(docs)
-    var path = util.UriToPath(uri)
-    add(paths, path)
-    paths->extend(UsersOf(path))
+  var open = keys(docs)->map((_, uri) => util.UriToPath(uri))->sort()
+  var own: list<string> = []
+  for path in open
+    own->extend(UsersOf(path))
   endfor
+  var others: list<string> = []
   for dir in split(&runtimepath, ',')
     for under in ['autoload', 'plugin']
-      paths->extend(glob(dir .. '/' .. under .. '/**/*.vim', true, true)
+      others->extend(glob(dir .. '/' .. under .. '/**/*.vim', true, true)
         ->map((_, f) => util.FullPath(f)))
     endfor
   endfor
-  return sort(paths)->uniq()
+  var seen: dict<bool> = {}
+  var out: list<string> = []
+  for path in open + sort(own) + sort(others)
+    if !seen->has_key(path)
+      seen[path] = true
+      out->add(path)
+    endif
+  endfor
+  return out
 enddef
 
 # The symbols whose name holds the query.  An empty query is answered with

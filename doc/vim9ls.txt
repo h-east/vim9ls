@@ -183,12 +183,12 @@ nested the way they are written.  Legacy "function" and Vim9 "def" both count.
 
 Workspace symbols ~
 The same names, searched by the text the client asks with, without regard to
-case.  Looked in are the open documents, the scripts of the plugin each open
-document belongs to, and the autoload and plugin files on 'runtimepath' of the
-Vim the server runs in.  A name inside a class or an enum comes with the name
-around it.  The search answers with at most 256 names; an empty search text
-with the names of the open documents alone, since every script on
-'runtimepath' would be read for it.
+case.  Looked in are, in this order, the open documents, the scripts of the
+plugin each open document belongs to, and the autoload and plugin files on
+'runtimepath' of the Vim the server runs in.  A name inside a class or an enum
+comes with the name around it.  The search answers with at most 256 names; an
+empty search text with the names of the open documents alone, since every
+script on 'runtimepath' would be read for it.
 
 Folding ranges ~
 A range for each function, class, interface, enum, augroup and user command,
