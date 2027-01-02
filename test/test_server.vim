@@ -1,5 +1,9 @@
 vim9script
 
+# Tests for the server, driven by a client
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 08
+
 import './helper.vim'
 import './test_parse.vim' as samples
 import autoload '../autoload/vim9ls/util.vim'

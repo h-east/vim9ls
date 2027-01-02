@@ -1,7 +1,8 @@
 vim9script
 
 # vim9ls - document symbols
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 08
 
 import autoload './util.vim'
 

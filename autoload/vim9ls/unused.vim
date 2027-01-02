@@ -1,7 +1,8 @@
 vim9script
 
 # vim9ls - variables that nothing uses
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 26
 #
 # A variable or a parameter of a Vim9 function whose name does not come up
 # again after it is declared.  An assignment is a use too.  What is reported

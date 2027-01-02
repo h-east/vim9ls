@@ -1,5 +1,9 @@
 vim9script
 
+# Tests for the type of an expression
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 13
+
 import autoload '../autoload/vim9ls/infer.vim'
 
 # The variables and functions the expressions below use.

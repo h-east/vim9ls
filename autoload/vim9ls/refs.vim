@@ -1,7 +1,8 @@
 vim9script
 
 # vim9ls - where a name is defined and where it is used
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 08
 
 import autoload './parse.vim'
 import autoload './util.vim'

@@ -1,5 +1,9 @@
 vim9script
 
+# Tests for the script level of a Vim9 script as a function
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 10
+
 import autoload '../autoload/vim9ls/parse.vim'
 import autoload '../autoload/vim9ls/wrap.vim'
 

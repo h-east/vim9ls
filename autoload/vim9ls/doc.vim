@@ -1,7 +1,8 @@
 vim9script
 
 # vim9ls - documentation, taken from Vim's own help files
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 08
 
 # Every help tag, so that a word is only looked up when it is one.  Vim
 # would otherwise settle for the nearest tag it can find.

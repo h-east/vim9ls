@@ -1,7 +1,10 @@
 vim9script
+
 # A checker for test_compile.vim: every check is answered with its path and
 # its text as the one error.  A path with "hang" in it has it stop answering,
 # the way the real one does when a script hangs it.
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 26
 
 var stuck = false
 

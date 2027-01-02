@@ -1,7 +1,8 @@
 vim9script
 
 # vim9ls - what Vim reports when it reads the script
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 09
 #
 # The script is read by the checker, a Vim of its own (checker.vim), started
 # once and kept.  The server never waits for it: the answer comes back

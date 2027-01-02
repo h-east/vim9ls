@@ -1,5 +1,9 @@
 vim9script
 
+# vim9ls - the cache of a workspace folder
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 28
+#
 # What the scripts of a workspace folder were found to hold, kept on disk so
 # that a server started again reads only the scripts that changed.  A script
 # is known by its time and size.  What a folder has is dropped when it was

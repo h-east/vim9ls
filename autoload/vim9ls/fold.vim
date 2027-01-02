@@ -1,7 +1,8 @@
 vim9script
 
 # vim9ls - folding ranges
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 22
 
 import autoload './parse.vim'
 

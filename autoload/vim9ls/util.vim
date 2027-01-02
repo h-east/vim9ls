@@ -1,7 +1,8 @@
 vim9script
 
 # vim9ls - conversions between Vim and LSP representations
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 08
 
 # Whether the checker reads a script with ":source ++dryrun", which ViAI
 # has, instead of with its definitions only, see defs.vim.

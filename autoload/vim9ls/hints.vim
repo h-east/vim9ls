@@ -2,7 +2,8 @@ vim9script
 
 # vim9ls - inlay hints: the type of a "var" that leaves it to the
 # initializer, the parameter names at a call
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 13
 
 import './parse.vim'
 import './refs.vim'

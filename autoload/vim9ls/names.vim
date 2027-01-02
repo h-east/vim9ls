@@ -1,7 +1,8 @@
 vim9script
 
 # vim9ls - names that nothing defines
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 10
 #
 # A call of a function that is not defined, and a "v:" variable Vim does not
 # have.  Only what is certain is reported: a builtin is asked of Vim, a

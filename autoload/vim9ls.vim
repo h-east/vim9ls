@@ -1,7 +1,8 @@
 vim9script
 
 # vim9ls - a language server for Vim script, run by Vim itself
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 08
 #
 # A client starts it as
 #     vim --clean --stdio-channel -S /path/to/autoload/vim9ls.vim
@@ -29,7 +30,7 @@ import autoload './vim9ls/selection.vim'
 import autoload './vim9ls/unused.vim'
 import autoload './vim9ls/cache.vim'
 
-export const VERSION = '0.1.068'
+export const VERSION = '0.1.069'
 
 const SCRIPT = expand('<sfile>:p')
 

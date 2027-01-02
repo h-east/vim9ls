@@ -1,5 +1,9 @@
 vim9script
 
+# Tests for inlay hints
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 13
+
 import autoload '../autoload/vim9ls/parse.vim'
 import autoload '../autoload/vim9ls/hints.vim'
 

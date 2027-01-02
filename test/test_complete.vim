@@ -1,5 +1,9 @@
 vim9script
 
+# Tests for completion candidates
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Dec 31
+
 import autoload '../autoload/vim9ls/complete.vim'
 
 def Place(lines: list<string>, vim9 = true): string

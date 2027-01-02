@@ -1,7 +1,8 @@
 vim9script
 
 # vim9ls - what a dry run of a script leaves unchecked
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Oct 14
 #
 # ":source ++dryrun" does not evaluate the value of a static class variable
 # nor the arguments of the enum values.  Checks() adds them to the script as

@@ -1,5 +1,9 @@
 vim9script
 
+# Tests for workspace diagnostics
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 26
+
 import './helper.vim'
 import autoload '../autoload/vim9ls/util.vim'
 

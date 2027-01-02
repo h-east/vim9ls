@@ -2,7 +2,8 @@ vim9script
 
 # vim9ls - the checker: a Vim of its own that reads a script without running
 # it and reports what does not compile
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 09
 #
 # compile.vim starts this with --stdio-channel, only in a Vim that has
 # ":source ++dryrun", and sends it the text of a script.  Nothing in the

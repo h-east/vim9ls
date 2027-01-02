@@ -1,7 +1,8 @@
 vim9script
 
 # vim9ls - the type of an expression, as the Vim9 compiler infers it
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 13
 
 import autoload './parse.vim'
 

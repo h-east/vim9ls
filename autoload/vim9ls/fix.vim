@@ -1,7 +1,8 @@
 vim9script
 
 # vim9ls - code actions for the diagnostics
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 11
 
 import autoload './util.vim'
 import autoload './parse.vim'

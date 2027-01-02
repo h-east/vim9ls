@@ -1,7 +1,8 @@
 vim9script
 
 # vim9ls - the script level of a Vim9 script as a function
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 10
 #
 # The checker defines what a script defines and compiles its functions,
 # with ":source ++dryrun" or with what defs.vim leaves of it, but not the

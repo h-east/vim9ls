@@ -1,7 +1,8 @@
 vim9script
 
 # vim9ls - a line-oriented reading of a Vim script
-# Maintainer: Hirohito Higashi <h.east.727@gmail.com>
+# Author: Hirohito Higashi <h.east.727@gmail.com>
+# Created: 2026 Sep 08
 #
 # What the server needs is the shape of a script, not its meaning: which
 # functions, variables, classes and groups it defines, where each block starts
